@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ITDS — Insider Threat Detection System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:#060b12; --surface:#0c1420; --surface2:#101d2e; --border:#1a2a3a;
+      --accent:#00d4ff; --text:#cdd9e5; --muted:#5a7a96;
+      --high:#ff4d6d; --medium:#ffd60a; --low:#00d4ff;
+      --font-mono:'Share Tech Mono',monospace; --font-sans:'DM Sans',sans-serif;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:14px;min-height:100vh}
+    body::before{content:"";position:fixed;inset:0;background-image:linear-gradient(rgba(0,212,255,0.02) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,0.02) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0}
+    header{position:relative;z-index:10;display:flex;align-items:center;justify-content:space-between;padding:18px 32px;border-bottom:1px solid var(--border);background:rgba(6,11,18,0.95);backdrop-filter:blur(8px)}
+    .logo{display:flex;align-items:center;gap:12px}
+    .logo-icon{width:36px;height:36px;background:var(--accent);clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);display:flex;align-items:center;justify-content:center;font-size:16px}
+    .logo-text{font-family:var(--font-mono);font-size:18px;color:var(--accent);letter-spacing:2px}
+    .logo-sub{font-size:11px;color:var(--muted);letter-spacing:1px;text-transform:uppercase}
+    .header-right{display:flex;align-items:center;gap:20px}
+    .header-status{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+    .llm-badge{font-family:var(--font-mono);font-size:10px;letter-spacing:1px;padding:4px 10px;border-radius:4px;background:rgba(0,212,255,0.1);color:var(--accent);border:1px solid rgba(0,212,255,0.3)}
+    .pulse{width:8px;height:8px;border-radius:50%;background:#00ff88;animation:pulse 2s infinite}
+    @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,255,136,0.4)}50%{opacity:0.7;box-shadow:0 0 0 6px rgba(0,255,136,0)}}
+    main{position:relative;z-index:1;padding:28px 32px;max-width:1400px;margin:0 auto}
+    .section-label{font-family:var(--font-mono);font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:16px;padding-left:2px}
+    .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:32px}
+    .kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:20px 24px;position:relative;overflow:hidden;transition:border-color 0.2s}
+    .kpi-card::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--accent-color,var(--accent))}
+    .kpi-card:hover{border-color:var(--accent)}
+    .kpi-label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+    .kpi-value{font-family:var(--font-mono);font-size:36px;font-weight:700;color:var(--accent-color,var(--accent));line-height:1}
+    .kpi-card.high{--accent-color:var(--high)}.kpi-card.medium{--accent-color:var(--medium)}.kpi-card.blue{--accent-color:var(--accent)}.kpi-card.muted{--accent-color:var(--muted)}
+    .charts-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:32px}
+    .chart-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:20px 24px}
+    .chart-title{font-family:var(--font-mono);font-size:12px;letter-spacing:1px;color:var(--accent);margin-bottom:16px;text-transform:uppercase}
+    .chart-wrap{position:relative;height:220px}
+    .table-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:32px}
+    .table-header{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--border)}
+    .table-title{font-family:var(--font-mono);font-size:12px;letter-spacing:1px;color:var(--accent);text-transform:uppercase}
+    .alert-count{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+    table{width:100%;border-collapse:collapse}
+    thead th{font-family:var(--font-mono);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);padding:10px 16px;text-align:left;border-bottom:1px solid var(--border);background:rgba(0,0,0,0.2)}
+    tbody tr{border-bottom:1px solid rgba(26,42,58,0.5);transition:background 0.15s;cursor:pointer}
+    tbody tr:hover{background:rgba(0,212,255,0.04)}
+    tbody tr:last-child{border-bottom:none}
+    td{padding:12px 16px;vertical-align:middle;font-size:13px}
+    .badge{display:inline-block;padding:3px 10px;border-radius:4px;font-family:var(--font-mono);font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+    .badge.HIGH{background:rgba(255,77,109,0.15);color:var(--high);border:1px solid rgba(255,77,109,0.3)}
+    .badge.MEDIUM{background:rgba(255,214,10,0.12);color:var(--medium);border:1px solid rgba(255,214,10,0.3)}
+    .badge.LOW{background:rgba(0,212,255,0.10);color:var(--low);border:1px solid rgba(0,212,255,0.2)}
+    .conf-badge{display:inline-block;padding:2px 8px;border-radius:3px;font-family:var(--font-mono);font-size:9px;letter-spacing:1px;text-transform:uppercase}
+    .conf-HIGH{background:rgba(255,77,109,0.1);color:var(--high);border:1px solid rgba(255,77,109,0.2)}
+    .conf-MEDIUM{background:rgba(255,214,10,0.1);color:var(--medium);border:1px solid rgba(255,214,10,0.2)}
+    .conf-LOW{background:rgba(0,212,255,0.08);color:var(--low);border:1px solid rgba(0,212,255,0.15)}
+    .score-cell{font-family:var(--font-mono);font-size:12px}
+    .score-neg{color:var(--high)}.score-mid{color:var(--medium)}.score-pos{color:var(--low)}
+    .username-cell{font-family:var(--font-mono);color:var(--accent);font-size:13px}
+    .narrative-cell{font-size:12px;color:var(--muted);max-width:360px;line-height:1.5}
+    .category-pill{display:inline-block;padding:2px 8px;border-radius:3px;font-size:10px;background:rgba(0,212,255,0.08);color:var(--accent);border:1px solid rgba(0,212,255,0.15)}
+    .modal-overlay{display:none;position:fixed;inset:0;background:rgba(6,11,18,0.88);backdrop-filter:blur(6px);z-index:100;align-items:center;justify-content:center}
+    .modal-overlay.open{display:flex}
+    .modal{background:var(--surface);border:1px solid var(--border);border-radius:10px;width:min(860px,95vw);max-height:85vh;overflow-y:auto;padding:32px 36px;position:relative}
+    .modal-close{position:absolute;top:16px;right:20px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;transition:color 0.2s}
+    .modal-close:hover{color:var(--accent)}
+    .modal-user{font-family:var(--font-mono);font-size:20px;color:var(--accent);margin-bottom:4px}
+    .modal-meta{font-size:12px;color:var(--muted);margin-bottom:24px}
+    .llm-panel{background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:6px;padding:20px 24px;margin-bottom:20px}
+    .llm-panel-title{font-family:var(--font-mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);margin-bottom:14px;display:flex;align-items:center;gap:8px}
+    .ai-tag{font-size:9px;padding:2px 6px;border-radius:3px;background:rgba(0,212,255,0.15);color:var(--accent);letter-spacing:1px}
+    .llm-narrative{font-size:14px;line-height:1.7;color:var(--text);margin-bottom:16px}
+    .llm-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+    .llm-field label{font-family:var(--font-mono);font-size:10px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px}
+    .llm-field p{font-size:13px;color:var(--text);line-height:1.5}
+    .mitre-list{display:flex;flex-direction:column;gap:8px}
+    .mitre-item{background:rgba(0,0,0,0.2);border:1px solid var(--border);border-radius:4px;padding:10px 12px}
+    .mitre-id{font-family:var(--font-mono);font-size:12px;color:var(--accent);margin-bottom:3px}
+    .mitre-name{font-size:12px;color:var(--text);margin-bottom:4px;font-weight:500}
+    .mitre-relevance{font-size:11px;color:var(--muted);line-height:1.4}
+    .action-box{background:rgba(255,214,10,0.06);border:1px solid rgba(255,214,10,0.2);border-radius:4px;padding:12px 16px}
+    .action-box p{font-size:13px;color:var(--medium);line-height:1.5}
+    .divider{border:none;border-top:1px solid var(--border);margin:20px 0}
+    .feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .feature-item{background:rgba(0,0,0,0.2);border:1px solid var(--border);border-radius:4px;padding:10px 12px}
+    .feature-item label{font-family:var(--font-mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:4px}
+    .feature-item span{font-family:var(--font-mono);font-size:16px;color:var(--text)}
+    .feature-item.danger span{color:var(--high)}.feature-item.warn span{color:var(--medium)}
+    .empty-state{text-align:center;padding:40px;color:var(--muted);font-family:var(--font-mono);font-size:12px;letter-spacing:1px}
+    ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+    @media(max-width:1100px){.charts-grid{grid-template-columns:1fr 1fr}}
+    @media(max-width:700px){.kpi-grid{grid-template-columns:1fr 1fr}.charts-grid{grid-template-columns:1fr}.llm-grid{grid-template-columns:1fr}.feature-grid{grid-template-columns:1fr 1fr}main{padding:20px 16px}header{padding:16px}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">🛡</div>
+    <div><div class="logo-text">ITDS</div><div class="logo-sub">Insider Threat Detection System</div></div>
+  </div>
+  <div class="header-right">
+    <span class="llm-badge">⚡ LLM ENRICHED</span>
+    <div class="header-status"><div class="pulse"></div><span>ANALYSIS COMPLETE</span></div>
+  </div>
+</header>
+
+<main>
+  <p class="section-label">Overview</p>
+  <div class="kpi-grid">
+    <div class="kpi-card blue"><div class="kpi-label">Users Monitored</div><div class="kpi-value" id="kpi-users">—</div></div>
+    <div class="kpi-card high"><div class="kpi-label">High Risk Alerts</div><div class="kpi-value" id="kpi-high">—</div></div>
+    <div class="kpi-card medium"><div class="kpi-label">Medium Risk Alerts</div><div class="kpi-value" id="kpi-medium">—</div></div>
+    <div class="kpi-card muted"><div class="kpi-label">Records Analysed</div><div class="kpi-value" id="kpi-records">—</div></div>
+  </div>
+
+  <p class="section-label">Analytics</p>
+  <div class="charts-grid">
+    <div class="chart-card"><div class="chart-title">Risk Distribution</div><div class="chart-wrap"><canvas id="chart-donut"></canvas></div></div>
+    <div class="chart-card"><div class="chart-title">Anomaly Score per User</div><div class="chart-wrap"><canvas id="chart-bar"></canvas></div></div>
+    <div class="chart-card"><div class="chart-title">Alerts Over Time</div><div class="chart-wrap"><canvas id="chart-line"></canvas></div></div>
+  </div>
+
+  <p class="section-label">Alerts — click any row for full AI analysis</p>
+  <div class="table-card">
+    <div class="table-header">
+      <span class="table-title">⚠ Active Alerts — HIGH &amp; MEDIUM Risk</span>
+      <span class="alert-count" id="alert-count">Loading…</span>
+    </div>
+    <div id="alerts-table-wrap"><div class="empty-state">Loading alerts…</div></div>
+  </div>
+</main>
+
+<div class="modal-overlay" id="modal" onclick="closeModal(event)">
+  <div class="modal">
+    <button class="modal-close" onclick="document.getElementById('modal').classList.remove('open')">✕</button>
+    <div class="modal-user" id="modal-user">—</div>
+    <div class="modal-meta" id="modal-meta">—</div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<script>
+  Chart.defaults.color='#5a7a96';Chart.defaults.borderColor='#1a2a3a';Chart.defaults.font.family="'DM Sans',sans-serif";
+  const C={HIGH:'#ff4d6d',MEDIUM:'#ffd60a',LOW:'#00d4ff'};
+  async function api(p){return(await fetch(p)).json()}
+
+  (async()=>{await Promise.all([loadSummary(),loadDonut(),loadBar(),loadLine(),loadAlerts()])})();
+
+  async function loadSummary(){const d=await api('/api/summary');setText('kpi-users',d.total_users);setText('kpi-high',d.high_risk_alerts);setText('kpi-medium',d.medium_risk_alerts);setText('kpi-records',d.records_analysed)}
+
+  async function loadDonut(){const d=await api('/api/risk_dist');const c=d.labels.map(l=>C[l]||'#888');new Chart(document.getElementById('chart-donut'),{type:'doughnut',data:{labels:d.labels,datasets:[{data:d.values,backgroundColor:c.map(x=>x+'33'),borderColor:c,borderWidth:2,hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{padding:14,boxWidth:10}}},cutout:'65%'}})}
+
+  async function loadBar(){const d=await api('/api/user_scores');const bc=d.values.map(v=>v<=-0.15?C.HIGH+'cc':v<=-0.05?C.MEDIUM+'cc':C.LOW+'cc');new Chart(document.getElementById('chart-bar'),{type:'bar',data:{labels:d.labels,datasets:[{label:'Avg Anomaly Score',data:d.values,backgroundColor:bc,borderRadius:4,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:'#1a2a3a'}},y:{grid:{color:'#1a2a3a'},ticks:{callback:v=>v.toFixed(2)}}}}})}
+
+  async function loadLine(){const d=await api('/api/timeline');new Chart(document.getElementById('chart-line'),{type:'line',data:{labels:d.labels,datasets:[{label:'HIGH',data:d.high,borderColor:C.HIGH,backgroundColor:C.HIGH+'22',tension:0.4,fill:true,pointRadius:3},{label:'MEDIUM',data:d.medium,borderColor:C.MEDIUM,backgroundColor:C.MEDIUM+'22',tension:0.4,fill:true,pointRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10,padding:12}}},scales:{x:{grid:{color:'#1a2a3a'},ticks:{maxTicksLimit:8}},y:{grid:{color:'#1a2a3a'},beginAtZero:true,ticks:{stepSize:1}}}}})}
+
+  async function loadAlerts(){
+    const alerts=await api('/api/alerts');
+    const wrap=document.getElementById('alerts-table-wrap');
+    document.getElementById('alert-count').textContent=`${alerts.length} alert(s)`;
+    if(!alerts.length){wrap.innerHTML='<div class="empty-state">No alerts detected.</div>';return}
+    const rows=alerts.map((a,i)=>{
+      const sc=parseFloat(a.anomaly_score||0);
+      const cls=sc<=-0.15?'score-neg':sc<=-0.05?'score-mid':'score-pos';
+      const conf=a.llm_confidence||'';
+      const cat=a.llm_threat_category||'—';
+      const narr=a.llm_narrative?a.llm_narrative.substring(0,100)+(a.llm_narrative.length>100?'…':''):(a.reason||'—');
+      return`<tr onclick="showAlert(${i})"><td class="username-cell">${a.username}</td><td>${a.window||'—'}</td><td><span class="badge ${a.risk_level}">${a.risk_level}</span></td><td class="score-cell ${cls}">${sc.toFixed(4)}</td><td><span class="category-pill">${cat}</span></td><td>${conf?`<span class="conf-badge conf-${conf}">${conf}</span>`:'—'}</td><td class="narrative-cell">${narr}</td></tr>`;
+    }).join('');
+    wrap.innerHTML=`<table><thead><tr><th>Username</th><th>Date</th><th>Risk</th><th>Score</th><th>Threat Category</th><th>AI Confidence</th><th>AI Summary</th></tr></thead><tbody>${rows}</tbody></table>`;
+    window._alertData=alerts;
+  }
+
+  function showAlert(idx){
+    const a=window._alertData[idx];if(!a)return;
+    document.getElementById('modal-user').textContent=`👤 ${a.username}`;
+    document.getElementById('modal-meta').textContent=`${a.window||''} · Risk: ${a.risk_level} · Score: ${parseFloat(a.anomaly_score||0).toFixed(4)}`;
+    let mitreItems='';
+    try{const t=JSON.parse(a.llm_mitre_techniques||'[]');mitreItems=t.map(x=>`<div class="mitre-item"><div class="mitre-id">${x.id}</div><div class="mitre-name">${x.name}</div><div class="mitre-relevance">${x.relevance}</div></div>`).join('')}catch(e){}
+    const fl=(val,d,w)=>{const v=parseFloat(val)||0;return v>=d?'danger':v>=w?'warn':''};
+    document.getElementById('modal-body').innerHTML=`
+      ${a.llm_narrative?`<div class="llm-panel">
+        <div class="llm-panel-title">AI Analysis <span class="ai-tag">CLAUDE</span></div>
+        <div class="llm-narrative">${a.llm_narrative}</div>
+        <div class="llm-grid">
+          <div class="llm-field"><label>Threat Category</label><p>${a.llm_threat_category||'—'}</p></div>
+          <div class="llm-field"><label>AI Confidence</label><p><span class="conf-badge conf-${a.llm_confidence}">${a.llm_confidence||'—'}</span></p></div>
+        </div>
+        ${mitreItems?`<div class="llm-field" style="margin-bottom:16px"><label>MITRE ATT&CK Techniques</label><div class="mitre-list">${mitreItems}</div></div>`:''}
+        <div class="action-box"><label style="font-family:var(--font-mono);font-size:10px;color:var(--medium);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">⚡ Recommended Action</label><p>${a.llm_recommended_action||'—'}</p></div>
+      </div>`:''}
+      <hr class="divider"/>
+      <p class="section-label" style="margin-bottom:14px">Behavioural Features</p>
+      <div class="feature-grid">
+        <div class="feature-item ${fl(a.failed_login_count,10,3)}"><label>Failed Logins</label><span>${a.failed_login_count??'—'}</span></div>
+        <div class="feature-item ${fl(a.failed_login_ratio,0.3,0.1)}"><label>Failed Ratio</label><span>${(parseFloat(a.failed_login_ratio||0)*100).toFixed(0)}%</span></div>
+        <div class="feature-item ${fl(a.off_hours_ratio,0.5,0.2)}"><label>Off-Hours Ratio</label><span>${(parseFloat(a.off_hours_ratio||0)*100).toFixed(0)}%</span></div>
+        <div class="feature-item ${fl(a.suspicious_process_count,1,0)}"><label>Suspicious Processes</label><span>${a.suspicious_process_count??'—'}</span></div>
+        <div class="feature-item ${fl(a.unique_computers,4,2)}"><label>Computers Accessed</label><span>${a.unique_computers??'—'}</span></div>
+        <div class="feature-item ${fl(a.scheduled_tasks_created,2,1)}"><label>Scheduled Tasks</label><span>${a.scheduled_tasks_created??'—'}</span></div>
+      </div>`;
+    document.getElementById('modal').classList.add('open');
+  }
+
+  function closeModal(e){if(e.target.id==='modal')document.getElementById('modal').classList.remove('open')}
+  function setText(id,val){document.getElementById(id).textContent=val??'—'}
+</script>
+</body>
+</html>

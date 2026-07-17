@@ -1,0 +1,241 @@
+"""
+detector/anomaly_detector.py
+─────────────────────────────
+Unsupervised anomaly detection using Isolation Forest.
+
+WHY ISOLATION FOREST?
+─────────────────────
+Insider threat detection is fundamentally an anomaly detection problem:
+  • We usually have NO labelled data ("this user was a threat").
+  • The anomalies are rare — contamination_rate ≈ 1–10 %.
+  • The feature space is moderately high-dimensional (13 features).
+
+Isolation Forest isolates anomalies by randomly partitioning the data.
+Anomalous points (rare, distinctive behaviour) require fewer partitions
+to isolate — hence a lower decision_function score.
+
+Score interpretation
+────────────────────
+  score > −0.05   →  LOW    (normal behaviour)
+  score ≤ −0.05   →  MEDIUM (warrants monitoring)
+  score ≤ −0.15   →  HIGH   (strong anomaly — investigate now)
+
+PIPELINE
+────────
+  StandardScaler → IsolationForest
+  StandardScaler z-scores each feature so that login_count (0–30)
+  and off_hours_ratio (0–1) are on the same scale before the
+  Isolation Forest sees them.
+"""
+
+import logging
+import os
+import pickle
+import sys
+
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import IsolationForest
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config
+
+logger = logging.getLogger(__name__)
+
+# Columns fed into the ML model (must match feature_extractor output)
+FEATURE_COLUMNS = [
+    "login_count",
+    "failed_login_count",
+    "failed_login_ratio",
+    "unique_computers",
+    "process_count",
+    "unique_processes",
+    "suspicious_process_count",
+    "off_hours_events",
+    "off_hours_ratio",
+    "scheduled_tasks_created",
+    "services_installed",
+    "session_duration_avg",
+    "activity_spread",
+]
+
+
+class InsiderThreatDetector:
+    """
+    Wraps a scikit-learn Pipeline (StandardScaler + IsolationForest).
+
+    Usage
+    -----
+    detector = InsiderThreatDetector()
+    detector.train(features_df)          # learn "normal" behaviour
+    scored   = detector.score(new_df)    # flag anomalies
+    alerts   = generate_alerts(scored)   # filter to HIGH / MEDIUM only
+    detector.save("data/model.pkl")      # persist for later use
+    """
+
+    def __init__(self):
+        self.pipeline = Pipeline([
+            ("scaler", StandardScaler()),
+            ("iforest", IsolationForest(
+                n_estimators=200,          # more trees → more stable scores
+                contamination=config.CONTAMINATION_RATE,
+                max_samples="auto",
+                random_state=42,
+                n_jobs=-1,                 # use all CPU cores
+            )),
+        ])
+        self.is_trained = False
+
+    # ── Training ─────────────────────────────────────────────
+
+    def train(self, features: pd.DataFrame) -> None:
+        """
+        Fit the model on historical feature data.
+        The more history (days × users) the better the baseline.
+
+        Parameters
+        ----------
+        features : pd.DataFrame
+            Output of feature_extractor.extract_features().
+        """
+        if features.empty:
+            raise ValueError("Cannot train on an empty features DataFrame.")
+
+        X = features[FEATURE_COLUMNS].fillna(0)
+        logger.info(
+            f"Training Isolation Forest on {len(X):,} samples, "
+            f"{len(FEATURE_COLUMNS)} features …"
+        )
+        self.pipeline.fit(X)
+        self.is_trained = True
+        logger.info("Training complete.")
+
+    # ── Scoring ──────────────────────────────────────────────
+
+    def score(self, features: pd.DataFrame) -> pd.DataFrame:
+        """
+        Score a features DataFrame and attach anomaly metadata.
+
+        Returns the same DataFrame with three extra columns:
+            anomaly_score  — raw Isolation Forest decision score
+                             (more negative = more anomalous)
+            is_anomaly     — bool  (True if score < threshold)
+            risk_level     — "HIGH" | "MEDIUM" | "LOW"
+        """
+        if not self.is_trained:
+            raise RuntimeError(
+                "Model not trained.  Call detector.train(features) first."
+            )
+        if features.empty:
+            return features
+
+        X = features[FEATURE_COLUMNS].fillna(0)
+
+        scores      = self.pipeline.decision_function(X)
+        predictions = self.pipeline.predict(X)        # −1 anomaly, +1 normal
+
+        out = features.copy()
+        out["anomaly_score"] = scores.round(5)
+        out["is_anomaly"]    = (predictions == -1)
+        out["risk_level"]    = out["anomaly_score"].apply(_score_to_risk)
+
+        n_anomalies = out["is_anomaly"].sum()
+        logger.info(
+            f"Scored {len(out):,} records — "
+            f"{n_anomalies} anomalies detected."
+        )
+        return out
+
+    # ── Persistence ──────────────────────────────────────────
+
+    def save(self, path: str) -> None:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "wb") as fh:
+            pickle.dump(self, fh)
+        logger.info(f"Model saved → {path}")
+
+    @classmethod
+    def load(cls, path: str) -> "InsiderThreatDetector":
+        with open(path, "rb") as fh:
+            obj = pickle.load(fh)
+        logger.info(f"Model loaded ← {path}")
+        return obj
+
+
+# ── Alert generation ─────────────────────────────────────────
+
+def generate_alerts(scored: pd.DataFrame) -> pd.DataFrame:
+    """
+    Filter scored records to HIGH and MEDIUM risk, sort by severity,
+    and attach a human-readable reason string.
+
+    Parameters
+    ----------
+    scored : pd.DataFrame  Output of InsiderThreatDetector.score()
+
+    Returns
+    -------
+    pd.DataFrame  of alerts, sorted HIGH first.
+    """
+    alerts = scored[scored["risk_level"].isin(["HIGH", "MEDIUM"])].copy()
+
+    priority = {"HIGH": 0, "MEDIUM": 1}
+    alerts["_p"] = alerts["risk_level"].map(priority)
+    alerts = (
+        alerts.sort_values(["_p", "anomaly_score"])
+              .drop(columns=["_p"])
+              .reset_index(drop=True)
+    )
+    alerts["reason"] = alerts.apply(_explain, axis=1)
+    return alerts
+
+
+# ── Helpers ──────────────────────────────────────────────────
+
+def _score_to_risk(score: float) -> str:
+    if score <= config.RISK_HIGH_THRESHOLD:
+        return "HIGH"
+    if score <= config.RISK_MEDIUM_THRESHOLD:
+        return "MEDIUM"
+    return "LOW"
+
+
+def _explain(row: pd.Series) -> str:
+    """Generate a plain-English explanation of the alert."""
+    reasons = []
+
+    if row.get("failed_login_ratio", 0) > 0.30:
+        reasons.append(
+            f"High failed-login ratio ({row['failed_login_ratio']:.0%})"
+        )
+    if row.get("off_hours_ratio", 0) > 0.50:
+        reasons.append(
+            f"Majority of activity outside work hours ({row['off_hours_ratio']:.0%})"
+        )
+    if row.get("suspicious_process_count", 0) > 0:
+        n = int(row["suspicious_process_count"])
+        reasons.append(f"{n} known threat tool(s) executed")
+    if row.get("scheduled_tasks_created", 0) > 2:
+        reasons.append(
+            f"{int(row['scheduled_tasks_created'])} scheduled tasks created (persistence)"
+        )
+    if row.get("unique_computers", 0) > 3:
+        reasons.append(
+            f"Accessed {int(row['unique_computers'])} different computers (lateral movement)"
+        )
+    if row.get("services_installed", 0) > 0:
+        reasons.append(
+            f"{int(row['services_installed'])} new service(s) installed"
+        )
+    if row.get("failed_login_count", 0) > 10:
+        reasons.append(
+            f"{int(row['failed_login_count'])} failed logins (possible brute force)"
+        )
+
+    return (
+        "; ".join(reasons)
+        if reasons
+        else "Statistical deviation from established behaviour baseline"
+    )
