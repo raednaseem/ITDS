@@ -25,7 +25,7 @@ import sys
 import logging
 
 import pandas as pd
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
@@ -39,6 +39,7 @@ app = Flask(__name__, template_folder="templates")
 _alerts:  pd.DataFrame = pd.DataFrame()
 _features: pd.DataFrame = pd.DataFrame()
 _scored:  pd.DataFrame = pd.DataFrame()
+_live_logs: pd.DataFrame = pd.DataFrame()  # populated by agent via /api/ingest
 
 
 def set_data(
@@ -148,6 +149,35 @@ def timeline():
         "labels": [str(d) for d in pivot.index],
         "high":   pivot["HIGH"].tolist(),
         "medium": pivot["MEDIUM"].tolist(),
+    })
+
+
+@app.route("/api/ingest", methods=["POST"])
+def ingest():
+    """Receive live events from the Windows endpoint agent."""
+    global _live_logs
+    try:
+        data   = request.get_json(force=True)
+        events = data.get("events", [])
+        host   = data.get("agent_host", "unknown")
+        if events:
+            new_df = pd.DataFrame(events)
+            new_df["timestamp"] = pd.to_datetime(new_df["timestamp"])
+            _live_logs = pd.concat([_live_logs, new_df], ignore_index=True)
+            logger.info(f"Agent [{host}] — received {len(events)} events "
+                        f"(total: {len(_live_logs)})")
+        return jsonify({"status": "ok", "received": len(events)}), 200
+    except Exception as e:
+        logger.error(f"Ingest error: {e}")
+        return jsonify({"status": "error", "message": str(e)}), 400
+
+
+@app.route("/api/live_status")
+def live_status():
+    """Return live agent event count for dashboard status indicator."""
+    return jsonify({
+        "live_events": len(_live_logs),
+        "live_users":  int(_live_logs["username"].nunique()) if not _live_logs.empty else 0,
     })
 
 
