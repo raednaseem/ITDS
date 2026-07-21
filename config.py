@@ -34,8 +34,8 @@ WORK_END_HOUR   = 18   # 18:00
 
 # ── Risk Thresholds (Isolation Forest decision score) ────────
 # More negative  →  more anomalous
-RISK_HIGH_THRESHOLD   = -0.15
-RISK_MEDIUM_THRESHOLD = -0.05
+RISK_HIGH_THRESHOLD   = -0.08
+RISK_MEDIUM_THRESHOLD = -0.03
 
 # ── Dashboard ────────────────────────────────────────────────
 DASHBOARD_HOST = "127.0.0.1"
