@@ -78,6 +78,8 @@ def _test_connection(api_key: str) -> bool:
         headers={
             "Content-Type":  "application/json",
             "Authorization": f"Bearer {api_key}",
+            "User-Agent":    "ITDS-Client/1.0",
+            "Accept":        "application/json",
         },
         method="POST",
     )
@@ -108,6 +110,8 @@ def _enrich_single(row: pd.Series, api_key: str) -> dict:
         headers={
             "Content-Type":  "application/json",
             "Authorization": f"Bearer {api_key}",
+            "User-Agent":    "ITDS-Client/1.0",
+            "Accept":        "application/json",
         },
         method="POST",
     )
