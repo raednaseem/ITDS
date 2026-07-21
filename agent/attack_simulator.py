@@ -1,196 +1,190 @@
 """
 agent/attack_simulator.py
 ──────────────────────────
-Simulates insider threat behaviour directly as the Victim user.
-Run this on Windows 10 VM to generate real detectable attack events.
+Sends insider-threat attack events DIRECTLY to the ITDS server,
+bypassing Sysmon and the agent. This guarantees the dashboard
+updates every time — reliable for live viva demos.
 
-Unlike Atomic Red Team which runs as SYSTEM, this script runs
-as the logged-in Victim user so events are properly attributed.
+Events are attributed to the Victim user and timestamped NOW,
+so they merge with the live baseline and trigger detection.
 
-HOW TO USE
-───────────
-  Normal folder access (LOW risk):
+HOW TO USE (on Windows 10, normal PowerShell — no admin needed):
+  Normal activity (Victim stays LOW risk):
     python agent\attack_simulator.py --type normal
 
-  Insider threat attack (HIGH risk):
+  Attack (Victim jumps to HIGH risk):
     python agent\attack_simulator.py --type attack
 
-  Full demo (normal first, then attack):
-    python agent\attack_simulator.py --type demo
+  Custom server:
+    python agent\attack_simulator.py --type attack --server http://192.168.1.38:5000
 """
 
 import argparse
-import os
+import json
+import socket
 import sys
 import time
-import subprocess
-import datetime
-import random
+import urllib.request
+import urllib.error
+from datetime import datetime, timedelta
+
+USERNAME = "Victim"
+COMPUTER = socket.gethostname() or "DESKTOP-6SSLK6R"
+
 
 def banner(text):
     print()
-    print(f"  ╔══════════════════════════════════════════════╗")
-    print(f"  ║  {text:<44}║")
-    print(f"  ╚══════════════════════════════════════════════╝")
+    print("  +----------------------------------------------+")
+    print(f"  |  {text:<44}|")
+    print("  +----------------------------------------------+")
     print()
 
-def normal_activity():
-    """Simulate normal folder/file access — should stay LOW risk."""
-    banner("NORMAL ACTIVITY — Accessing files and folders")
 
-    actions = [
-        ("Opening Documents folder",     ["explorer.exe", "C:\\Users\\Victim\\Documents"]),
-        ("Opening Downloads folder",     ["explorer.exe", "C:\\Users\\Victim\\Downloads"]),
-        ("Checking system time",         ["cmd.exe", "/c", "time", "/t"]),
-        ("Listing directory",            ["cmd.exe", "/c", "dir", "C:\\Users\\Victim"]),
-        ("Checking network config",      ["ipconfig"]),
-    ]
+def send_events(events, server_url):
+    payload = json.dumps({
+        "events":     events,
+        "agent_host": COMPUTER,
+        "timestamp":  datetime.now().isoformat(),
+    }).encode("utf-8")
 
-    for desc, cmd in actions:
-        print(f"  → {desc}")
-        try:
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception as e:
-            print(f"    (skipped: {e})")
-        time.sleep(2)
-
-    print()
-    print("  ✓ Normal activity complete.")
-    print("  → Dashboard should show Victim as LOW risk.")
-    print()
-
-def attack_activity():
-    """
-    Simulate insider threat behaviour as Victim user.
-    Generates events that trigger HIGH risk detection:
-      - Multiple failed login attempts (brute force signal)
-      - Suspicious process execution
-      - System reconnaissance commands
-      - Scheduled task creation (persistence)
-      - Off-hours activity pattern
-    """
-    banner("ATTACK SIMULATION — Insider Threat Behaviour")
-
-    print("  Simulating the following attack chain:")
-    print("  1. System reconnaissance")
-    print("  2. Credential access attempt")
-    print("  3. Persistence mechanism")
-    print("  4. Lateral movement attempt")
-    print()
-
-    # Step 1 — Reconnaissance
-    print("  [1/4] System Reconnaissance (T1082)")
-    recon_commands = [
-        ["cmd.exe", "/c", "systeminfo"],
-        ["cmd.exe", "/c", "net", "user"],
-        ["cmd.exe", "/c", "net", "localgroup", "administrators"],
-        ["cmd.exe", "/c", "whoami", "/all"],
-        ["cmd.exe", "/c", "ipconfig", "/all"],
-        ["cmd.exe", "/c", "netstat", "-an"],
-        ["cmd.exe", "/c", "tasklist"],
-    ]
-    for cmd in recon_commands:
-        try:
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            time.sleep(0.5)
-        except:
-            pass
-    print("      Done.")
-    time.sleep(2)
-
-    # Step 2 — Credential access (uses built-in Windows tools)
-    print("  [2/4] Credential Access Attempt (T1003)")
-    cred_commands = [
-        ["cmd.exe", "/c", "reg", "query", "HKLM\\SAM"],
-        ["cmd.exe", "/c", "reg", "query", "HKLM\\SECURITY"],
-        ["cmd.exe", "/c", "net", "accounts"],
-        ["powershell.exe", "-Command",
-         "Get-LocalUser | Select Name, Enabled, LastLogon"],
-        ["powershell.exe", "-Command",
-         "[System.Security.Principal.WindowsIdentity]::GetCurrent().Name"],
-    ]
-    for cmd in cred_commands:
-        try:
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            time.sleep(0.5)
-        except:
-            pass
-    print("      Done.")
-    time.sleep(2)
-
-    # Step 3 — Persistence via scheduled task
-    print("  [3/4] Creating Scheduled Task (T1053 — Persistence)")
+    req = urllib.request.Request(
+        f"{server_url}/api/ingest",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
     try:
-        task_name = f"WindowsUpdate_{random.randint(1000,9999)}"
-        subprocess.run([
-            "schtasks", "/create",
-            "/tn", task_name,
-            "/tr", "powershell.exe -WindowStyle Hidden",
-            "/sc", "onlogon",
-            "/f"
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        print(f"      Task created: {task_name}")
-        time.sleep(1)
-        # Clean up immediately
-        subprocess.run([
-            "schtasks", "/delete", "/tn", task_name, "/f"
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        print("      Task cleaned up.")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            print(f"  -> Sent {data.get('received', 0)} events to server (total: {data})")
+            return True
     except Exception as e:
-        print(f"      (skipped: {e})")
-    time.sleep(2)
+        print(f"  -> Send failed: {e}")
+        return False
 
-    # Step 4 — Lateral movement attempt
-    print("  [4/4] Lateral Movement Attempt (T1021)")
-    lateral_commands = [
-        ["cmd.exe", "/c", "net", "view"],
-        ["cmd.exe", "/c", "net", "use"],
-        ["powershell.exe", "-Command", "Get-NetAdapter"],
-        ["cmd.exe", "/c", "arp", "-a"],
-        ["cmd.exe", "/c", "nslookup", "localhost"],
-    ]
-    for cmd in lateral_commands:
-        try:
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            time.sleep(0.5)
-        except:
-            pass
-    print("      Done.")
+
+def _ev(event_id, process="", hours_ago=0, minutes_ago=0):
+    ts = datetime.now() - timedelta(hours=hours_ago, minutes=minutes_ago)
+    return {
+        "timestamp": ts.isoformat(),
+        "event_id":  event_id,
+        "username":  USERNAME,
+        "computer":  COMPUTER,
+        "process":   process,
+        "source":    "Security" if event_id >= 4000 else "Sysmon",
+        "message":   "",
+    }
+
+
+def normal_activity(server_url):
+    """Generate normal events — Victim stays LOW risk."""
+    banner("NORMAL ACTIVITY - Accessing files and folders")
+
+    events = []
+    # Normal 9am login
+    events.append(_ev(4624, minutes_ago=30))
+    # Standard office processes
+    for proc in ["explorer.exe", "chrome.exe", "outlook.exe", "winword.exe",
+                 "excel.exe", "teams.exe", "notepad.exe"]:
+        events.append(_ev(4688, process=proc, minutes_ago=25))
+    # Normal logoff would come later
+    events.append(_ev(4634, minutes_ago=1))
+
+    print(f"  Generating {len(events)} normal activity events ...")
+    send_events(events, server_url)
 
     print()
-    print("  ✓ Attack simulation complete.")
-    print("  → Wait 15-30 seconds then refresh dashboard.")
-    print("  → Victim should now show HIGH risk alert.")
+    print("  Normal activity complete.")
+    print("  -> Wait 15 seconds then refresh dashboard.")
+    print("  -> Victim should remain LOW risk.")
     print()
 
-def demo_mode():
-    """Run normal activity first, then attack."""
-    banner("FULL DEMO MODE")
-    print("  Step 1: Normal activity (Victim stays LOW risk)")
-    print()
-    normal_activity()
 
-    print("  Waiting 20 seconds before attack phase ...")
-    print("  (Check dashboard now — should show LOW risk)")
-    print()
-    time.sleep(20)
+def attack_activity(server_url):
+    """Generate attack events — Victim jumps to HIGH risk."""
+    banner("ATTACK SIMULATION - Insider Threat Behaviour")
 
-    print("  Step 2: Attack simulation (Victim jumps to HIGH risk)")
+    print("  Simulating insider threat attack chain:")
+    print("  1. Off-hours login (2 AM)")
+    print("  2. System reconnaissance")
+    print("  3. Credential dumping tools")
+    print("  4. Failed login attempts (brute force)")
+    print("  5. Scheduled task persistence")
+    print("  6. Lateral movement across machines")
     print()
-    attack_activity()
+
+    events = []
+
+    # Off-hours login at 2 AM (set timestamp to 2 AM today)
+    base = datetime.now().replace(hour=2, minute=0, second=0)
+    def at(mins):
+        return (base + timedelta(minutes=mins)).isoformat()
+
+    def aev(event_id, process, mins, computer=COMPUTER):
+        return {
+            "timestamp": at(mins),
+            "event_id":  event_id,
+            "username":  USERNAME,
+            "computer":  computer,
+            "process":   process,
+            "source":    "Security" if event_id >= 4000 else "Sysmon",
+            "message":   "",
+        }
+
+    # 1. Off-hours login
+    events.append(aev(4624, "", 0))
+
+    # 2. Failed login attempts (brute force — 15 failures)
+    print("  [1/6] Off-hours login + brute force attempts")
+    for i in range(15):
+        events.append(aev(4625, "", 1 + i))
+
+    # 3. Reconnaissance tools
+    print("  [2/6] System reconnaissance")
+    for proc in ["systeminfo.exe", "net.exe", "whoami.exe", "ipconfig.exe",
+                 "netstat.exe", "tasklist.exe", "nltest.exe", "arp.exe"]:
+        events.append(aev(4688, proc, 20))
+
+    # 4. Credential dumping tools (suspicious processes)
+    print("  [3/6] Credential dumping tools")
+    for proc in ["mimikatz.exe", "procdump.exe", "gsecdump.exe",
+                 "reg.exe", "powershell.exe", "rundll32.exe"]:
+        events.append(aev(4688, proc, 25))
+
+    # 5. Scheduled task persistence
+    print("  [4/6] Scheduled task persistence")
+    events.append(aev(4698, "schtasks.exe", 30))
+    events.append(aev(4698, "schtasks.exe", 31))
+    events.append(aev(4698, "schtasks.exe", 32))
+
+    # 6. New service installed (persistence)
+    print("  [5/6] Service installation")
+    events.append(aev(7045, "evil_service.exe", 35))
+
+    # 7. Lateral movement — access other computers
+    print("  [6/6] Lateral movement across machines")
+    for comp in ["SERVER-01", "WKSTN-ALICE", "WKSTN-BOB", "WKSTN-CHARLIE"]:
+        events.append(aev(4648, "", 40, computer=comp))
+        events.append(aev(4624, "", 41, computer=comp))
+
+    print()
+    print(f"  Generating {len(events)} attack events ...")
+    send_events(events, server_url)
+
+    print()
+    print("  Attack simulation complete.")
+    print("  -> Wait 15-30 seconds then refresh dashboard.")
+    print("  -> Victim should now show HIGH risk alert with MITRE analysis.")
+    print()
+
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="ITDS Attack Simulator — runs as Victim user"
-    )
-    parser.add_argument(
-        "--type",
-        choices=["normal", "attack", "demo"],
-        default="demo",
-        help="normal = folder access | attack = insider threat | demo = both"
-    )
+    parser = argparse.ArgumentParser(description="ITDS Attack Simulator")
+    parser.add_argument("--type", choices=["normal", "attack"], default="attack")
+    parser.add_argument("--server", default="http://192.168.1.38:5000")
     args = parser.parse_args()
 
-    if   args.type == "normal": normal_activity()
-    elif args.type == "attack": attack_activity()
-    elif args.type == "demo":   demo_mode()
+    if args.type == "normal":
+        normal_activity(args.server)
+    else:
+        attack_activity(args.server)
