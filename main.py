@@ -5,17 +5,17 @@ Entry point for the Insider Threat Detection System.
 
 USAGE
 ─────
-  Demo mode (simulated data):
+  Demo mode (simulated data only):
       python main.py --mode demo
 
-  Server mode (receives live events from Windows agent):
+  Server mode (live agent events only):
       python main.py --mode server
 
-  CSV mode (analyse exported logs):
-      python main.py --mode csv --csv path/to/logs.csv
+  Hybrid mode (simulated baseline + live agent events) ← RECOMMENDED:
+      python main.py --mode hybrid
 
-  Custom port:
-      python main.py --port 8080
+  CSV mode:
+      python main.py --mode csv --csv path/to/logs.csv
 """
 
 import argparse
@@ -35,7 +35,6 @@ from detector.anomaly_detector   import InsiderThreatDetector, generate_alerts
 from detector.llm_enricher       import enrich_alerts
 import dashboard.app as dashboard_app
 
-# ── Logging setup ────────────────────────────────────────────
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s  [%(levelname)-8s]  %(name)s: %(message)s",
@@ -48,11 +47,11 @@ logging.basicConfig(
 logger = logging.getLogger("main")
 
 
-# ── Analysis pipeline ────────────────────────────────────────
+# ── Pipeline ──────────────────────────────────────────────────
 
-def run_pipeline(logs: pd.DataFrame) -> tuple:
+def run_pipeline(logs: pd.DataFrame, label: str = "") -> tuple:
     """Run full detection pipeline on a set of logs."""
-    logger.info(f"Running pipeline on {len(logs):,} events ...")
+    logger.info(f"Running pipeline on {len(logs):,} events {label}...")
 
     features = extract_features(logs, window_hours=config.FEATURE_WINDOW_HOURS)
     if features.empty:
@@ -65,160 +64,189 @@ def run_pipeline(logs: pd.DataFrame) -> tuple:
     alerts  = generate_alerts(scored)
 
     if not alerts.empty:
-        logger.info("Enriching alerts with Gemini ...")
+        logger.info(f"Enriching {len(alerts)} alert(s) with Gemini ...")
         alerts = enrich_alerts(alerts)
 
     os.makedirs(config.DATA_DIR, exist_ok=True)
-    scored.to_csv(config.SCORED_PATH, index=False)
-    alerts.to_csv(config.ALERTS_PATH, index=False)
+    scored.to_csv(config.SCORED_PATH,  index=False)
+    alerts.to_csv(config.ALERTS_PATH,  index=False)
     detector.save(config.MODEL_PATH)
 
     _print_summary(scored, alerts)
     return features, scored, alerts
 
 
-# ── Server mode background processor ─────────────────────────
+# ── Live processor ────────────────────────────────────────────
 
-def _live_processor(interval_seconds: int = 120) -> None:
+def _live_processor(baseline_logs: pd.DataFrame, interval: int = 60) -> None:
     """
-    Background thread that periodically processes live events
-    received from the Windows agent via /api/ingest.
+    Background thread.
+    Every `interval` seconds:
+      1. Takes the baseline logs (30 days simulated normal behaviour)
+      2. Appends real live events from the Windows agent
+      3. Re-runs the full pipeline
+      4. Updates the dashboard
 
-    Runs every `interval_seconds` (default 2 minutes).
-    Skips if fewer than 10 new events have arrived since last run.
+    The baseline ensures the Isolation Forest always has enough
+    normal behaviour to contrast against — making attack activity
+    stand out clearly.
     """
-    logger.info(
-        f"Live processor started — re-analysing every {interval_seconds}s"
-    )
+    logger.info(f"Live processor started — analysing every {interval}s")
     last_count = 0
 
     while True:
-        time.sleep(interval_seconds)
+        time.sleep(interval)
 
-        live_logs = dashboard_app._live_logs
+        live_logs = dashboard_app._live_logs.copy()
+        current_count = len(live_logs)
+
+        if current_count == last_count and current_count > 0:
+            logger.info("[Live Processor] No new events — skipping.")
+            continue
 
         if live_logs.empty:
-            logger.info("[Live Processor] No events received yet — waiting ...")
+            logger.info("[Live Processor] No live events yet — waiting ...")
             continue
 
-        current_count = len(live_logs)
-        new_events    = current_count - last_count
-
-        if new_events < 10:
-            logger.info(
-                f"[Live Processor] Only {new_events} new events — "
-                f"waiting for more data ..."
-            )
-            continue
+        # Merge baseline + live events
+        combined = pd.concat(
+            [baseline_logs, live_logs], ignore_index=True
+        )
+        combined = combined.drop_duplicates().sort_values("timestamp")
 
         logger.info(
-            f"[Live Processor] Processing {current_count} total events "
-            f"({new_events} new) ..."
+            f"[Live Processor] Baseline: {len(baseline_logs):,} events | "
+            f"Live: {len(live_logs):,} events | "
+            f"Total: {len(combined):,} events"
         )
 
         try:
-            features, scored, alerts = run_pipeline(live_logs.copy())
+            features, scored, alerts = run_pipeline(
+                combined, label="(baseline + live)"
+            )
             if not scored.empty:
                 dashboard_app.set_data(alerts, features, scored)
                 logger.info("[Live Processor] Dashboard updated.")
             last_count = current_count
         except Exception as e:
-            logger.error(f"[Live Processor] Pipeline error: {e}")
+            logger.error(f"[Live Processor] Error: {e}")
+            import traceback
+            traceback.print_exc()
 
 
 # ── Modes ─────────────────────────────────────────────────────
 
 def mode_demo(args) -> None:
-    """Run with 30 days of simulated data."""
-    logger.info("MODE: demo  (simulated Windows Event Log data)")
+    """Run with simulated data only."""
+    logger.info("MODE: demo")
     logs = generate_logs(days=30, anomaly_users=["eve"])
     os.makedirs(config.DATA_DIR, exist_ok=True)
     logs.to_csv(config.LOGS_PATH, index=False)
-    logger.info(f"Simulated logs saved → {config.LOGS_PATH}")
-
     features, scored, alerts = run_pipeline(logs)
     if scored.empty:
-        logger.error("Pipeline produced no results.")
         sys.exit(1)
-
     _launch_dashboard(alerts, features, scored, args.port)
 
 
-def mode_server(args) -> None:
+def mode_hybrid(args) -> None:
     """
-    Server mode — designed to run on Ubuntu.
-    1. Starts the Flask dashboard immediately (no data yet)
-    2. Receives live events from the Windows agent via /api/ingest
-    3. Background thread re-runs the detection pipeline every 2 minutes
-    4. Dashboard updates automatically with new results
-    """
-    logger.info("MODE: server  (receiving live events from Windows agent)")
-    logger.info(f"Listening for agent events on port {args.port}")
-    logger.info(
-        "Windows agent should point to: "
-        f"http://<this-machine-ip>:{args.port}"
-    )
+    Hybrid mode — RECOMMENDED for the lab setup.
 
-    # Start background processor thread
+    Generates a 30-day simulated baseline of normal user behaviour
+    (no attacks), then starts the live server. As the Windows agent
+    sends real events, they are merged with the baseline and re-analysed.
+
+    Because the baseline contains 30 days of clean behaviour, any
+    attack activity from Atomic Red Team will stand out immediately
+    as a statistical anomaly and trigger HIGH risk alerts.
+    """
+    logger.info("MODE: hybrid  (simulated baseline + live agent events)")
+
+    # Step 1 — Generate clean 30-day baseline (NO anomaly users)
+    logger.info("Generating 30-day clean baseline ...")
+    baseline = generate_logs(days=30, anomaly_users=[])
+    os.makedirs(config.DATA_DIR, exist_ok=True)
+    baseline.to_csv(config.LOGS_PATH, index=False)
+    logger.info(f"Baseline ready — {len(baseline):,} events, "
+                f"{baseline['username'].nunique()} users")
+
+    # Step 2 — Run initial pipeline on baseline only
+    logger.info("Running initial pipeline on baseline ...")
+    features, scored, alerts = run_pipeline(baseline, label="(baseline only)")
+
+    # Step 3 — Start live processor with baseline
     processor = threading.Thread(
         target=_live_processor,
-        args=(120,),   # re-analyse every 2 minutes
+        args=(baseline, 60),
         daemon=True,
     )
     processor.start()
 
-    # Launch dashboard (empty at first — fills as events arrive)
-    dashboard_app.set_data(
-        pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
-    )
+    # Step 4 — Launch dashboard
+    if not scored.empty:
+        dashboard_app.set_data(alerts, features, scored)
 
-    print(f"\n  Dashboard → http://{config.DASHBOARD_HOST}:{args.port}")
-    print("  Waiting for events from Windows agent ...")
+    print(f"\n  Dashboard     → http://{config.DASHBOARD_HOST}:{args.port}")
+    print("  Mode          → Hybrid (baseline + live)")
+    print("  Baseline      → 30 days clean behaviour loaded")
+    print("  Live updates  → every 60 seconds as agent sends events")
+    print("\n  NOW run your attacks on Windows 10 — alerts will appear")
+    print("  within 60 seconds of each attack.\n")
     print("  Press Ctrl+C to stop.\n")
 
     dashboard_app.run(port=args.port)
 
 
+def mode_server(args) -> None:
+    """Live only mode — no baseline."""
+    logger.info("MODE: server  (live events only — no baseline)")
+
+    processor = threading.Thread(
+        target=_live_processor,
+        args=(pd.DataFrame(), 60),
+        daemon=True,
+    )
+    processor.start()
+
+    dashboard_app.set_data(pd.DataFrame(), pd.DataFrame(), pd.DataFrame())
+
+    print(f"\n  Dashboard → http://{config.DASHBOARD_HOST}:{args.port}")
+    print("  Waiting for live events from Windows agent ...")
+    print("  Note: Use --mode hybrid for better detection accuracy.\n")
+
+    dashboard_app.run(port=args.port)
+
+
 def mode_csv(args) -> None:
-    """Analyse previously exported CSV logs."""
     if not args.csv:
-        logger.error("--csv PATH is required with --mode csv")
+        logger.error("--csv PATH is required")
         sys.exit(1)
-    logger.info(f"MODE: csv  ({args.csv})")
     logs = load_logs_from_csv(args.csv)
-
     features, scored, alerts = run_pipeline(logs)
-    if scored.empty:
-        logger.error("Pipeline produced no results.")
-        sys.exit(1)
-
     _launch_dashboard(alerts, features, scored, args.port)
 
 
 def _launch_dashboard(alerts, features, scored, port) -> None:
-    if not alerts.empty or not scored.empty:
-        print(f"\n  Dashboard → http://{config.DASHBOARD_HOST}:{port}")
-        print("  Press Ctrl+C to stop.\n")
-        dashboard_app.set_data(alerts, features, scored)
-        dashboard_app.run(port=port)
+    print(f"\n  Dashboard → http://{config.DASHBOARD_HOST}:{port}")
+    print("  Press Ctrl+C to stop.\n")
+    dashboard_app.set_data(alerts, features, scored)
+    dashboard_app.run(port=port)
 
 
 # ── Entry point ───────────────────────────────────────────────
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Insider Threat Detection System — MSc Cyber Security Project",
+        description="Insider Threat Detection System — MSc Cyber Security"
     )
     parser.add_argument(
         "--mode",
-        choices=["demo", "server", "csv"],
-        default="demo",
-        help="demo = simulated data | server = receive from agent | csv = exported logs",
+        choices=["demo", "server", "hybrid", "csv"],
+        default="hybrid",
+        help="hybrid = baseline+live (recommended) | demo = simulated | "
+             "server = live only | csv = file",
     )
-    parser.add_argument(
-        "--csv", type=str, metavar="PATH",
-        help="CSV log file path (required for --mode csv)",
-    )
+    parser.add_argument("--csv", type=str, metavar="PATH")
     parser.add_argument(
         "--port", type=int, default=config.DASHBOARD_PORT,
         help=f"Dashboard port (default: {config.DASHBOARD_PORT})",
@@ -227,15 +255,11 @@ def main() -> None:
 
     _banner()
 
-    if args.mode == "demo":
-        mode_demo(args)
-    elif args.mode == "server":
-        mode_server(args)
-    elif args.mode == "csv":
-        mode_csv(args)
+    if   args.mode == "demo":   mode_demo(args)
+    elif args.mode == "hybrid": mode_hybrid(args)
+    elif args.mode == "server": mode_server(args)
+    elif args.mode == "csv":    mode_csv(args)
 
-
-# ── Helpers ───────────────────────────────────────────────────
 
 def _banner() -> None:
     print()
@@ -251,7 +275,6 @@ def _print_summary(scored: pd.DataFrame, alerts: pd.DataFrame) -> None:
         return
     high   = alerts[alerts["risk_level"] == "HIGH"]   if not alerts.empty else pd.DataFrame()
     medium = alerts[alerts["risk_level"] == "MEDIUM"] if not alerts.empty else pd.DataFrame()
-
     print()
     print("  ┌─────────────────────────────────┐")
     print("  │  DETECTION SUMMARY              │")
@@ -261,7 +284,6 @@ def _print_summary(scored: pd.DataFrame, alerts: pd.DataFrame) -> None:
     print(f"  │  HIGH risk alerts : {len(high):<14} │")
     print(f"  │  MEDIUM alerts    : {len(medium):<14} │")
     print("  └─────────────────────────────────┘")
-
     if not alerts.empty:
         print()
         print("  Top alerts:")
