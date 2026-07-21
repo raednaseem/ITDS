@@ -24,7 +24,6 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-# Try these models in order until one works
 GEMINI_MODELS = [
     "gemini-2.0-flash",
     "gemini-2.5-flash",
@@ -46,10 +45,9 @@ def enrich_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
         print("  [LLM] Get a free key at https://aistudio.google.com\n")
         return _add_fallback_columns(alerts, "GOOGLE_API_KEY not configured.")
 
-    # Test the API key and find a working model first
     working_model = _find_working_model(api_key)
     if not working_model:
-        return _add_fallback_columns(alerts, "Gemini API unreachable — check your key and internet connection.")
+        return _add_fallback_columns(alerts, "Gemini API unreachable.")
 
     print(f"\n  [LLM] Using model: {working_model}")
     print(f"  [LLM] Enriching {len(alerts)} alert(s) ...\n")
@@ -69,7 +67,6 @@ def enrich_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
 
 
 def _find_working_model(api_key: str) -> str | None:
-    """Try each model with a simple test prompt, return first one that works."""
     test_payload = json.dumps({
         "contents": [{"parts": [{"text": "Reply with the word OK only."}]}],
         "generationConfig": {"maxOutputTokens": 5},
@@ -85,7 +82,7 @@ def _find_working_model(api_key: str) -> str | None:
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 if resp.status == 200:
-                    print(f"  [LLM] Connected to Gemini ({model}) ✓")
+                    print(f"  [LLM] Connected to Gemini ({model}) OK")
                     return model
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", errors="ignore")
@@ -94,10 +91,6 @@ def _find_working_model(api_key: str) -> str | None:
             print(f"  [LLM] Model {model} failed: {e}")
 
     print("\n  [LLM] ERROR: Could not connect to any Gemini model.")
-    print("  [LLM] Possible reasons:")
-    print("    - API key is invalid or not yet activated")
-    print("    - No internet connection")
-    print("    - Gemini API not enabled for your Google account")
     print("  [LLM] Visit https://aistudio.google.com to verify your key.\n")
     return None
 
@@ -161,7 +154,9 @@ BEHAVIOURAL FEATURES:
 - Avg session duration (mins): {float(row.get('session_duration_avg', 0)):.1f}
 - Activity spread (hours):     {int(row.get('activity_spread', 0))}
 
-Respond ONLY with a valid JSON object. No preamble, no markdown fences, pure JSON only.
+You MUST respond with ONLY a valid JSON object.
+Do NOT include any markdown, code fences, backticks, or explanation.
+Start your response with {{ and end with }}.
 
 {{
   "narrative": "2-3 sentence plain-English explanation for a non-technical manager.",
@@ -177,12 +172,16 @@ Respond ONLY with a valid JSON object. No preamble, no markdown fences, pure JSO
 def _parse_response(raw: str) -> dict:
     try:
         clean = raw.strip()
-        if "```" in clean:
-            for part in clean.split("```"):
-                part = part.strip().lstrip("json").strip()
-                if part.startswith("{"):
-                    clean = part
-                    break
+
+        # Remove all markdown fence variations
+        clean = clean.replace("```json", "").replace("```", "").strip()
+
+        # Extract just the JSON object
+        start = clean.find("{")
+        end   = clean.rfind("}") + 1
+        if start != -1 and end > start:
+            clean = clean[start:end]
+
         parsed = json.loads(clean)
         return {
             "llm_narrative":          parsed.get("narrative", ""),
@@ -192,7 +191,7 @@ def _parse_response(raw: str) -> dict:
             "llm_threat_category":    parsed.get("threat_category", "Unknown"),
         }
     except Exception as exc:
-        print(f"  [LLM] JSON parse failed: {exc} — Raw: {raw[:200]}")
+        print(f"  [LLM] JSON parse failed: {exc} — Raw: {raw[:300]}")
         return {
             "llm_narrative":          raw[:500] if raw else "Analysis unavailable.",
             "llm_mitre_techniques":   "[]",
@@ -204,7 +203,7 @@ def _parse_response(raw: str) -> dict:
 
 def _fallback(row: pd.Series) -> dict:
     return {
-        "llm_narrative":          f"AI analysis unavailable for this alert. Review the {row.get('risk_level', 'flagged')} risk indicators manually.",
+        "llm_narrative":          f"AI analysis unavailable. Review the {row.get('risk_level', 'flagged')} risk indicators manually.",
         "llm_mitre_techniques":   "[]",
         "llm_recommended_action": "Review user activity logs and escalate if suspicious behaviour is confirmed.",
         "llm_confidence":         row.get("risk_level", "MEDIUM"),
