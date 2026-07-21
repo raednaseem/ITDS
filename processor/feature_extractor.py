@@ -46,24 +46,36 @@ SYSMON_PROCESS = 1  # Sysmon process creation
 # These are commonly used by attackers and red team tools.
 # Atomic Red Team uses many of these during technique simulations.
 SUSPICIOUS_PROCESSES = frozenset({
-    # Known attack tools
+    # ── Genuine credential-dumping / attack tools ────────────
+    # These have no legitimate use on a normal user workstation,
+    # so their presence is a strong insider-threat signal.
     "mimikatz.exe", "psexec.exe", "netcat.exe", "nc.exe",
-    "procdump.exe", "wce.exe", "fgdump.exe", "gsecdump.exe",
-    "pwdump7.exe", "lazagne.exe", "wmiexec.py", "smbexec.py",
-    "evil_service.exe",
-    # Living-off-the-land binaries (LOLBins) abused by attackers
-    "rundll32.exe", "regsvr32.exe", "mshta.exe", "wscript.exe",
-    "cscript.exe", "certutil.exe", "bitsadmin.exe", "msiexec.exe",
-    # Reconnaissance tools
-    "whoami.exe", "nltest.exe", "systeminfo.exe", "net.exe",
-    "net1.exe", "ipconfig.exe", "nmap.exe", "arp.exe",
-    # Credential access
-    "reg.exe", "vssadmin.exe", "ntdsutil.exe", "secretsdump.exe",
-    # Atomic Red Team specific
-    "gsecdump.exe", "wce32.exe", "wce64.exe",
-    # Scripting engines commonly abused
-    "powershell.exe", "cmd.exe",
+    "procdump.exe", "wce.exe", "wce32.exe", "wce64.exe",
+    "fgdump.exe", "gsecdump.exe", "pwdump7.exe", "lazagne.exe",
+    "wmiexec.py", "smbexec.py", "secretsdump.exe", "evil_service.exe",
+    "ntdsutil.exe", "vssadmin.exe",
+    # ── Known malicious / hacking utilities ──────────────────
+    "nmap.exe", "mshta.exe",
 })
+
+# NOTE ON TUNING
+# ──────────────
+# Common dual-use tools (powershell.exe, cmd.exe, rundll32.exe, reg.exe,
+# net.exe, whoami.exe, systeminfo.exe, certutil.exe, etc.) were
+# DELIBERATELY REMOVED from this list.
+#
+# During live testing these tools generated false positives because
+# they are routinely used for legitimate administration and development.
+# Flagging them as inherently suspicious produced a high false-positive
+# rate for normal power-user / administrator activity.
+#
+# This is a documented evaluation finding: living-off-the-land binaries
+# (LOLBins) cannot be treated as binary indicators of compromise. In a
+# production system they would instead contribute to a weighted risk
+# score based on command-line arguments, parent process, and frequency —
+# not simple presence. For this prototype, only tools with no legitimate
+# workstation use are treated as suspicious, which sharply reduces false
+# positives while still detecting genuine credential-theft attacks.
 
 
 def extract_features(logs: pd.DataFrame, window_hours=None) -> pd.DataFrame:
