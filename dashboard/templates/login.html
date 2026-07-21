@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ITDS — Login</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:#060b12;--surface:#0c1420;--border:#1a2a3a;
+      --accent:#00d4ff;--high:#ff4d6d;--text:#cdd9e5;--muted:#5a7a96;
+      --font-mono:'Share Tech Mono',monospace;--font-sans:'DM Sans',sans-serif;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text);font-family:var(--font-sans);
+      min-height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden}
+    body::before{content:"";position:fixed;inset:0;
+      background-image:linear-gradient(rgba(0,212,255,0.03) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(0,212,255,0.03) 1px,transparent 1px);
+      background-size:40px 40px;animation:gridMove 20s linear infinite;pointer-events:none;z-index:0}
+    @keyframes gridMove{0%{transform:translateY(0)}100%{transform:translateY(40px)}}
+    .orb{position:fixed;border-radius:50%;filter:blur(80px);pointer-events:none;z-index:0}
+    .orb-1{width:400px;height:400px;background:rgba(0,212,255,0.08);top:-100px;left:-100px;animation:float 8s ease-in-out infinite}
+    .orb-2{width:300px;height:300px;background:rgba(255,77,109,0.06);bottom:-80px;right:-80px;animation:float 10s ease-in-out infinite reverse}
+    @keyframes float{0%,100%{transform:translate(0,0)}50%{transform:translate(20px,20px)}}
+    .login-wrap{position:relative;z-index:1;width:100%;max-width:420px;padding:24px}
+    .logo-section{text-align:center;margin-bottom:40px}
+    .logo-hex{width:64px;height:64px;background:linear-gradient(135deg,var(--accent),#0088aa);
+      clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+      margin:0 auto 16px;display:flex;align-items:center;justify-content:center;font-size:24px;
+      animation:hexPulse 3s ease-in-out infinite}
+    @keyframes hexPulse{0%,100%{box-shadow:0 0 0 0 rgba(0,212,255,0.3)}50%{box-shadow:0 0 30px 10px rgba(0,212,255,0.1)}}
+    .logo-title{font-family:var(--font-mono);font-size:28px;color:var(--accent);letter-spacing:6px;margin-bottom:6px}
+    .logo-subtitle{font-size:12px;color:var(--muted);letter-spacing:2px;text-transform:uppercase}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:36px 40px;position:relative;overflow:hidden}
+    .card::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;
+      background:linear-gradient(90deg,transparent,var(--accent),transparent)}
+    .card-title{font-family:var(--font-mono);font-size:12px;letter-spacing:3px;text-transform:uppercase;
+      color:var(--muted);margin-bottom:28px;text-align:center}
+    .field{margin-bottom:20px}
+    .field label{display:block;font-family:var(--font-mono);font-size:10px;letter-spacing:2px;
+      text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+    .field input{width:100%;background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:6px;
+      color:var(--text);font-family:var(--font-mono);font-size:14px;padding:12px 16px;outline:none;
+      transition:border-color 0.2s,box-shadow 0.2s}
+    .field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,212,255,0.1)}
+    .field input::placeholder{color:var(--muted);opacity:0.5}
+    .error-msg{background:rgba(255,77,109,0.1);border:1px solid rgba(255,77,109,0.3);border-radius:6px;
+      color:var(--high);font-size:12px;font-family:var(--font-mono);padding:10px 14px;
+      margin-bottom:20px;text-align:center}
+    .btn-login{width:100%;background:linear-gradient(135deg,var(--accent),#0088aa);border:none;
+      border-radius:6px;color:#000;font-family:var(--font-mono);font-size:13px;font-weight:700;
+      letter-spacing:3px;text-transform:uppercase;padding:14px;cursor:pointer;
+      transition:opacity 0.2s,transform 0.1s;margin-top:8px}
+    .btn-login:hover{opacity:0.9}
+    .btn-login:active{transform:scale(0.99)}
+    .card-footer{margin-top:24px;text-align:center}
+    .status-row{display:flex;align-items:center;justify-content:center;gap:8px;
+      font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+    .status-dot{width:6px;height:6px;border-radius:50%;background:#00ff88;animation:pulse 2s infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+    .bottom-info{text-align:center;margin-top:24px;font-size:11px;color:var(--muted);letter-spacing:1px}
+    .bottom-info span{color:var(--accent);font-family:var(--font-mono)}
+  </style>
+</head>
+<body>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <div class="login-wrap">
+    <div class="logo-section">
+      <div class="logo-hex">🛡</div>
+      <div class="logo-title">ITDS</div>
+      <div class="logo-subtitle">Insider Threat Detection System</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Analyst Authentication</div>
+
+      {% if error %}
+      <div class="error-msg">⚠ Invalid credentials — access denied</div>
+      {% endif %}
+
+      <form method="POST" action="/auth">
+        <div class="field">
+          <label>Username</label>
+          <input type="text" name="username" placeholder="Enter username" autocomplete="off" required autofocus />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input type="password" name="password" placeholder="Enter password" required />
+        </div>
+        <button type="submit" class="btn-login">Authenticate</button>
+      </form>
+
+      <div class="card-footer">
+        <div class="status-row">
+          <div class="status-dot"></div>
+          <span>System Online — Monitoring Active</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-info">
+      MSc Cyber Security — Final Project &nbsp;|&nbsp; <span>v1.0</span>
+    </div>
+  </div>
+</body>
+</html>

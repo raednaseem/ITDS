@@ -38,7 +38,7 @@ RISK_HIGH_THRESHOLD   = -0.08
 RISK_MEDIUM_THRESHOLD = -0.03
 
 # ── Dashboard ────────────────────────────────────────────────
-DASHBOARD_HOST = "127.0.0.1"
+DASHBOARD_HOST = "0.0.0.0"
 DASHBOARD_PORT = 5000
 DEBUG_MODE     = False
 

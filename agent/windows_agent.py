@@ -1,12 +1,14 @@
 """
 agent/windows_agent.py
 ───────────────────────
-Lightweight Windows Endpoint Agent for the Insider Threat Detection System.
+ITDS Windows Endpoint Agent.
 
-HOW TO RUN
-───────────
-  python windows_agent.py --server http://192.168.100.10:5000
-  python windows_agent.py --server http://192.168.100.10:5000 --interval 15
+HOW TO RUN (Administrator PowerShell on Windows 10):
+  set PYTHONIOENCODING=utf-8
+  python agent\windows_agent.py --server http://192.168.1.38:5000
+
+  Fresh start (clears bookmark):
+  python agent\windows_agent.py --server http://192.168.1.38:5000 --fresh
 """
 
 import argparse
@@ -31,7 +33,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger("agent")
 
-# ── Event IDs to monitor ─────────────────────────────────────
 SECURITY_EVENT_IDS = {
     4624: "Successful Logon",
     4625: "Failed Logon",
@@ -52,8 +53,8 @@ SYSMON_EVENT_IDS = {
     11: "File Create",
 }
 
-BOOKMARK_FILE = "agent_bookmark.pkl"
 SYSTEM_ACCOUNTS = {"system", "local service", "network service", ""}
+BOOKMARK_FILE   = "agent_bookmark.pkl"
 
 
 def load_bookmark() -> dict:
@@ -68,6 +69,12 @@ def save_bookmark(bookmark: dict) -> None:
         pickle.dump(bookmark, f)
 
 
+def clear_bookmark() -> None:
+    if os.path.exists(BOOKMARK_FILE):
+        os.remove(BOOKMARK_FILE)
+        logger.info("Bookmark cleared — will re-read all recent events.")
+
+
 def collect_events(bookmark: dict) -> tuple:
     if sys.platform != "win32":
         logger.error("Agent must run on Windows.")
@@ -79,10 +86,10 @@ def collect_events(bookmark: dict) -> tuple:
         logger.error("pywin32 not installed. Run: pip install pywin32")
         return [], bookmark
 
-    events = []
-    new_bookmark = bookmark.copy()
+    events        = []
+    new_bookmark  = bookmark.copy()
 
-    # ── Security Log ─────────────────────────────────────────
+    # ── Security Log ──────────────────────────────────────────
     try:
         handle = win32evtlog.OpenEventLog(None, "Security")
         flags  = (
@@ -111,7 +118,7 @@ def collect_events(bookmark: dict) -> tuple:
     except Exception as e:
         logger.warning(f"Security log error: {e}")
 
-    # ── Sysmon Log ───────────────────────────────────────────
+    # ── Sysmon Log ────────────────────────────────────────────
     try:
         handle = win32evtlog.OpenEventLog(
             None, "Microsoft-Windows-Sysmon/Operational"
@@ -146,96 +153,65 @@ def collect_events(bookmark: dict) -> tuple:
 
 
 def _clean_username(raw: str) -> str:
-    """
-    Clean and normalise a Windows username.
-    - Strip domain prefix (DOMAIN\\user → user)
-    - Strip SID-like strings (S-1-5-xx → skip)
-    - Return empty string for system accounts
-    """
     if not raw:
         return ""
     raw = raw.strip()
-
-    # Skip SIDs
     if raw.startswith("S-1-"):
         return ""
-
-    # Strip domain prefix
     if "\\" in raw:
         raw = raw.split("\\")[-1]
-
-    # Skip system accounts
     if raw.lower() in SYSTEM_ACCOUNTS:
         return ""
-
-    # Skip machine accounts (end with $)
     if raw.endswith("$"):
         return ""
-
     return raw
 
 
 def _format_security_event(ev) -> dict | None:
-    """Format a Security event, returning None if username is unusable."""
     inserts  = ev.StringInserts or []
     username = ""
     process  = ""
 
     if ev.EventID in (4624, 4625, 4634, 4648):
-        # Subject username at index 5 for logon events
         raw = inserts[5] if len(inserts) > 5 else ""
         username = _clean_username(raw)
-        # Also try target username at index 1 for logon events
         if not username:
             raw = inserts[1] if len(inserts) > 1 else ""
             username = _clean_username(raw)
-
     elif ev.EventID == 4688:
         raw = inserts[1] if len(inserts) > 1 else ""
         username = _clean_username(raw)
         process  = inserts[5] if len(inserts) > 5 else ""
-
     elif ev.EventID in (4698, 4720, 4732):
         raw = inserts[1] if len(inserts) > 1 else ""
         username = _clean_username(raw)
 
-    # Skip events with no usable username
     if not username:
         return None
 
     return {
-        "timestamp": datetime.fromtimestamp(
-            ev.TimeGenerated.timestamp()
-        ).isoformat(),
+        "timestamp": datetime.fromtimestamp(ev.TimeGenerated.timestamp()).isoformat(),
         "event_id":  ev.EventID,
         "username":  username,
         "computer":  ev.ComputerName,
         "process":   process.strip(),
         "source":    "Security",
-        "message":   "; ".join(str(i) for i in inserts[:5]) if inserts else "",
+        "message":   "",
     }
 
 
 def _format_sysmon_event(ev) -> dict | None:
-    """Format a Sysmon event, returning None if username is unusable."""
     inserts  = ev.StringInserts or []
     username = ""
     process  = ""
 
-    if ev.EventID == 1:  # Process Create
-        # Sysmon Event 1 fields: RuleName(0), UtcTime(1), ProcessGuid(2),
-        # ProcessId(3), Image(4), FileVersion(5), Description(6),
-        # Product(7), Company(8), OriginalFileName(9), CommandLine(10),
-        # CurrentDirectory(11), User(12)...
+    if ev.EventID == 1:
         process  = inserts[4]  if len(inserts) > 4  else ""
         raw_user = inserts[12] if len(inserts) > 12 else ""
         username = _clean_username(raw_user)
-
-        # Extract just the exe name from full path
         if "\\" in process:
             process = process.split("\\")[-1]
-
-    elif ev.EventID == 3:  # Network Connect
+    elif ev.EventID == 3:
         raw_user = inserts[12] if len(inserts) > 12 else ""
         username = _clean_username(raw_user)
 
@@ -243,9 +219,7 @@ def _format_sysmon_event(ev) -> dict | None:
         return None
 
     return {
-        "timestamp": datetime.fromtimestamp(
-            ev.TimeGenerated.timestamp()
-        ).isoformat(),
+        "timestamp": datetime.fromtimestamp(ev.TimeGenerated.timestamp()).isoformat(),
         "event_id":  ev.EventID,
         "username":  username,
         "computer":  ev.ComputerName,
@@ -256,7 +230,6 @@ def _format_sysmon_event(ev) -> dict | None:
 
 
 def send_events(events: list, server_url: str) -> bool:
-    """POST events to the ITDS analysis server."""
     if not events:
         return True
 
@@ -276,30 +249,33 @@ def send_events(events: list, server_url: str) -> bool:
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             if resp.status == 200:
-                logger.info(f"Sent {len(events)} events → {server_url}")
+                logger.info(f"Sent {len(events)} events to server")
                 return True
             logger.warning(f"Server returned {resp.status}")
             return False
     except urllib.error.URLError as e:
-        logger.warning(f"Server unreachable ({server_url}): {e.reason}")
+        logger.warning(f"Server unreachable: {e.reason}")
         return False
     except Exception as e:
         logger.warning(f"Send failed: {e}")
         return False
 
 
-def run(server_url: str, interval: int) -> None:
+def run(server_url: str, interval: int, fresh: bool) -> None:
     print()
     print("  ╔══════════════════════════════════════════════╗")
     print("  ║   ITDS Windows Endpoint Agent v1.0          ║")
     print("  ╚══════════════════════════════════════════════╝")
     print()
-    logger.info(f"Server: {server_url}")
-    logger.info(f"Poll interval: {interval}s")
-    logger.info("Press Ctrl+C to stop.\n")
+    logger.info(f"Server:   {server_url}")
+    logger.info(f"Interval: {interval}s")
+
+    # Fresh start — clear bookmark so all recent events are sent
+    if fresh:
+        clear_bookmark()
 
     bookmark = load_bookmark()
-    consecutive_failures = 0
+    logger.info("Press Ctrl+C to stop.\n")
 
     while True:
         try:
@@ -311,18 +287,12 @@ def run(server_url: str, interval: int) -> None:
                 if success:
                     bookmark = new_bookmark
                     save_bookmark(bookmark)
-                    consecutive_failures = 0
                 else:
-                    consecutive_failures += 1
-                    if consecutive_failures >= 5:
-                        logger.error(
-                            f"Server unreachable for {consecutive_failures} "
-                            f"polls. Check ITDS server is running."
-                        )
+                    logger.warning("Send failed — will retry next poll")
             else:
-                logger.info("No new events.")
                 bookmark = new_bookmark
                 save_bookmark(bookmark)
+                logger.info("No new events.")
 
             time.sleep(interval)
 
@@ -330,19 +300,23 @@ def run(server_url: str, interval: int) -> None:
             logger.info("Agent stopped.")
             break
         except Exception as e:
-            logger.error(f"Unexpected error: {e}")
+            logger.error(f"Error: {e}")
             time.sleep(interval)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="ITDS Windows Endpoint Agent")
     parser.add_argument(
-        "--server", default="http://192.168.100.10:5000",
-        help="ITDS server URL (default: http://192.168.100.10:5000)"
+        "--server", default="http://192.168.1.38:5000",
+        help="ITDS server URL"
     )
     parser.add_argument(
-        "--interval", type=int, default=30,
-        help="Poll interval in seconds (default: 30)"
+        "--interval", type=int, default=15,
+        help="Poll interval in seconds (default: 15)"
+    )
+    parser.add_argument(
+        "--fresh", action="store_true",
+        help="Clear bookmark and re-send all recent events"
     )
     args = parser.parse_args()
-    run(args.server, args.interval)
+    run(args.server, args.interval, args.fresh)

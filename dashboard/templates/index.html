@@ -10,10 +10,10 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg:#060b12; --surface:#0c1420; --surface2:#101d2e; --border:#1a2a3a;
-      --accent:#00d4ff; --text:#cdd9e5; --muted:#5a7a96;
-      --high:#ff4d6d; --medium:#ffd60a; --low:#00d4ff;
-      --font-mono:'Share Tech Mono',monospace; --font-sans:'DM Sans',sans-serif;
+      --bg:#060b12;--surface:#0c1420;--surface2:#101d2e;--border:#1a2a3a;
+      --accent:#00d4ff;--text:#cdd9e5;--muted:#5a7a96;
+      --high:#ff4d6d;--medium:#ffd60a;--low:#00d4ff;
+      --font-mono:'Share Tech Mono',monospace;--font-sans:'DM Sans',sans-serif;
     }
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
     body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:14px;min-height:100vh}
@@ -24,23 +24,32 @@
     .logo-text{font-family:var(--font-mono);font-size:18px;color:var(--accent);letter-spacing:2px}
     .logo-sub{font-size:11px;color:var(--muted);letter-spacing:1px;text-transform:uppercase}
     .header-right{display:flex;align-items:center;gap:20px}
-    .header-status{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
     .llm-badge{font-family:var(--font-mono);font-size:10px;letter-spacing:1px;padding:4px 10px;border-radius:4px;background:rgba(0,212,255,0.1);color:var(--accent);border:1px solid rgba(0,212,255,0.3)}
+    .header-status{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
     .pulse{width:8px;height:8px;border-radius:50%;background:#00ff88;animation:pulse 2s infinite}
     @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,255,136,0.4)}50%{opacity:0.7;box-shadow:0 0 0 6px rgba(0,255,136,0)}}
+    /* Tabs */
+    .tabs{position:relative;z-index:1;display:flex;gap:4px;padding:0 32px;border-bottom:1px solid var(--border);background:rgba(6,11,18,0.8)}
+    .tab{font-family:var(--font-mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);padding:14px 20px;cursor:pointer;border-bottom:2px solid transparent;transition:all 0.2s}
+    .tab:hover{color:var(--text)}
+    .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+    .tab-content{display:none}
+    .tab-content.active{display:block}
     main{position:relative;z-index:1;padding:28px 32px;max-width:1400px;margin:0 auto}
     .section-label{font-family:var(--font-mono);font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:16px;padding-left:2px}
+    /* KPI */
     .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:32px}
     .kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:20px 24px;position:relative;overflow:hidden;transition:border-color 0.2s}
     .kpi-card::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--accent-color,var(--accent))}
-    .kpi-card:hover{border-color:var(--accent)}
     .kpi-label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
     .kpi-value{font-family:var(--font-mono);font-size:36px;font-weight:700;color:var(--accent-color,var(--accent));line-height:1}
     .kpi-card.high{--accent-color:var(--high)}.kpi-card.medium{--accent-color:var(--medium)}.kpi-card.blue{--accent-color:var(--accent)}.kpi-card.muted{--accent-color:var(--muted)}
+    /* Charts */
     .charts-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:32px}
     .chart-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:20px 24px}
     .chart-title{font-family:var(--font-mono);font-size:12px;letter-spacing:1px;color:var(--accent);margin-bottom:16px;text-transform:uppercase}
     .chart-wrap{position:relative;height:220px}
+    /* Table */
     .table-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:32px}
     .table-header{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--border)}
     .table-title{font-family:var(--font-mono);font-size:12px;letter-spacing:1px;color:var(--accent);text-transform:uppercase}
@@ -55,6 +64,7 @@
     .badge.HIGH{background:rgba(255,77,109,0.15);color:var(--high);border:1px solid rgba(255,77,109,0.3)}
     .badge.MEDIUM{background:rgba(255,214,10,0.12);color:var(--medium);border:1px solid rgba(255,214,10,0.3)}
     .badge.LOW{background:rgba(0,212,255,0.10);color:var(--low);border:1px solid rgba(0,212,255,0.2)}
+    .badge.NORMAL{background:rgba(0,212,255,0.08);color:var(--muted);border:1px solid rgba(0,212,255,0.15)}
     .conf-badge{display:inline-block;padding:2px 8px;border-radius:3px;font-family:var(--font-mono);font-size:9px;letter-spacing:1px;text-transform:uppercase}
     .conf-HIGH{background:rgba(255,77,109,0.1);color:var(--high);border:1px solid rgba(255,77,109,0.2)}
     .conf-MEDIUM{background:rgba(255,214,10,0.1);color:var(--medium);border:1px solid rgba(255,214,10,0.2)}
@@ -64,10 +74,43 @@
     .username-cell{font-family:var(--font-mono);color:var(--accent);font-size:13px}
     .narrative-cell{font-size:12px;color:var(--muted);max-width:360px;line-height:1.5}
     .category-pill{display:inline-block;padding:2px 8px;border-radius:3px;font-size:10px;background:rgba(0,212,255,0.08);color:var(--accent);border:1px solid rgba(0,212,255,0.15)}
+    /* Timeline tab */
+    .timeline-controls{display:flex;align-items:center;gap:16px;margin-bottom:24px;flex-wrap:wrap}
+    .user-select{background:var(--surface2);border:1px solid var(--border);color:var(--text);font-family:var(--font-mono);font-size:12px;padding:8px 12px;border-radius:4px;cursor:pointer}
+    .user-select:focus{outline:none;border-color:var(--accent)}
+    .timeline-legend{display:flex;gap:20px;flex-wrap:wrap}
+    .legend-item{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+    .legend-dot{width:10px;height:10px;border-radius:50%}
+    .phase-label{font-family:var(--font-mono);font-size:11px;padding:4px 10px;border-radius:3px;letter-spacing:1px}
+    .phase-normal{background:rgba(0,212,255,0.1);color:var(--accent);border:1px solid rgba(0,212,255,0.2)}
+    .phase-attack{background:rgba(255,77,109,0.1);color:var(--high);border:1px solid rgba(255,77,109,0.2)}
+    /* Day cards */
+    .day-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-bottom:32px}
+    .day-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;position:relative;overflow:hidden;transition:border-color 0.2s}
+    .day-card:hover{border-color:var(--accent)}
+    .day-card.attack-day{border-color:rgba(255,77,109,0.4);background:rgba(255,77,109,0.05)}
+    .day-card.attack-day::before{content:"ATTACK";position:absolute;top:8px;right:8px;font-family:var(--font-mono);font-size:8px;color:var(--high);letter-spacing:2px;padding:2px 6px;border:1px solid rgba(255,77,109,0.3);border-radius:2px}
+    .day-date{font-family:var(--font-mono);font-size:12px;color:var(--accent);margin-bottom:12px}
+    .day-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+    .day-stat label{font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);display:block;margin-bottom:2px}
+    .day-stat span{font-family:var(--font-mono);font-size:14px;color:var(--text)}
+    .day-stat span.danger{color:var(--high)}
+    .day-stat span.warn{color:var(--medium)}
+    .day-processes{margin-top:10px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);padding-top:8px}
+    .day-risk{margin-top:8px}
+    /* Summary cards */
+    .summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:32px}
+    .summary-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:20px 24px}
+    .summary-card h3{font-family:var(--font-mono);font-size:12px;color:var(--accent);letter-spacing:1px;text-transform:uppercase;margin-bottom:16px}
+    .summary-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(26,42,58,0.5)}
+    .summary-row:last-child{border-bottom:none}
+    .summary-row label{font-size:12px;color:var(--muted)}
+    .summary-row span{font-family:var(--font-mono);font-size:13px;color:var(--text)}
+    /* Modal */
     .modal-overlay{display:none;position:fixed;inset:0;background:rgba(6,11,18,0.88);backdrop-filter:blur(6px);z-index:100;align-items:center;justify-content:center}
     .modal-overlay.open{display:flex}
     .modal{background:var(--surface);border:1px solid var(--border);border-radius:10px;width:min(860px,95vw);max-height:85vh;overflow-y:auto;padding:32px 36px;position:relative}
-    .modal-close{position:absolute;top:16px;right:20px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;transition:color 0.2s}
+    .modal-close{position:absolute;top:16px;right:20px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer}
     .modal-close:hover{color:var(--accent)}
     .modal-user{font-family:var(--font-mono);font-size:20px;color:var(--accent);margin-bottom:4px}
     .modal-meta{font-size:12px;color:var(--muted);margin-bottom:24px}
@@ -77,12 +120,19 @@
     .llm-narrative{font-size:14px;line-height:1.7;color:var(--text);margin-bottom:16px}
     .llm-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
     .llm-field label{font-family:var(--font-mono);font-size:10px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px}
-    .llm-field p{font-size:13px;color:var(--text);line-height:1.5}
     .mitre-list{display:flex;flex-direction:column;gap:8px}
     .mitre-item{background:rgba(0,0,0,0.2);border:1px solid var(--border);border-radius:4px;padding:10px 12px}
-    .mitre-id{font-family:var(--font-mono);font-size:12px;color:var(--accent);margin-bottom:3px}
-    .mitre-name{font-size:12px;color:var(--text);margin-bottom:4px;font-weight:500}
-    .mitre-relevance{font-size:11px;color:var(--muted);line-height:1.4}
+    .mitre-id{font-family:var(--font-mono);font-size:13px;color:var(--accent);margin-bottom:2px;display:flex;align-items:center;gap:8px}
+    .mitre-tactic{font-size:9px;padding:1px 6px;border-radius:3px;background:rgba(0,212,255,0.1);color:var(--accent);border:1px solid rgba(0,212,255,0.2);letter-spacing:1px;text-transform:uppercase}
+    .mitre-name{font-size:12px;color:var(--text);margin-bottom:4px;font-weight:600}
+    .mitre-desc{font-size:11px;color:var(--text);line-height:1.5;margin-bottom:4px}
+    .mitre-relevance{font-size:11px;color:var(--muted);line-height:1.4;margin-bottom:6px}
+    .mitre-url{font-size:10px;color:var(--accent);text-decoration:none;font-family:var(--font-mono)}
+    .mitre-url:hover{text-decoration:underline}
+    .attack-chain-box{background:rgba(255,214,10,0.05);border:1px solid rgba(255,214,10,0.15);border-radius:4px;padding:12px 14px;margin-bottom:14px}
+    .attack-chain-box p{font-size:12px;color:var(--text);line-height:1.6}
+    .ioc-box{background:rgba(255,77,109,0.05);border:1px solid rgba(255,77,109,0.15);border-radius:4px;padding:12px 14px;margin-bottom:14px}
+    .ioc-box p{font-size:12px;color:var(--text);line-height:1.6}
     .action-box{background:rgba(255,214,10,0.06);border:1px solid rgba(255,214,10,0.2);border-radius:4px;padding:12px 16px}
     .action-box p{font-size:13px;color:var(--medium);line-height:1.5}
     .divider{border:none;border-top:1px solid var(--border);margin:20px 0}
@@ -93,8 +143,8 @@
     .feature-item.danger span{color:var(--high)}.feature-item.warn span{color:var(--medium)}
     .empty-state{text-align:center;padding:40px;color:var(--muted);font-family:var(--font-mono);font-size:12px;letter-spacing:1px}
     ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
-    @media(max-width:1100px){.charts-grid{grid-template-columns:1fr 1fr}}
-    @media(max-width:700px){.kpi-grid{grid-template-columns:1fr 1fr}.charts-grid{grid-template-columns:1fr}.llm-grid{grid-template-columns:1fr}.feature-grid{grid-template-columns:1fr 1fr}main{padding:20px 16px}header{padding:16px}}
+    @media(max-width:1100px){.charts-grid{grid-template-columns:1fr 1fr}.summary-grid{grid-template-columns:1fr}}
+    @media(max-width:700px){.kpi-grid{grid-template-columns:1fr 1fr}.charts-grid{grid-template-columns:1fr}.feature-grid{grid-template-columns:1fr 1fr}main{padding:20px 16px}header{padding:16px}}
   </style>
 </head>
 <body>
@@ -109,32 +159,89 @@
   </div>
 </header>
 
+<!-- Tabs -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('overview')">Overview</div>
+  <div class="tab" onclick="switchTab('timeline')">User Timeline</div>
+  <div class="tab" onclick="switchTab('alerts')">Alerts</div>
+</div>
+
 <main>
-  <p class="section-label">Overview</p>
-  <div class="kpi-grid">
-    <div class="kpi-card blue"><div class="kpi-label">Users Monitored</div><div class="kpi-value" id="kpi-users">—</div></div>
-    <div class="kpi-card high"><div class="kpi-label">High Risk Alerts</div><div class="kpi-value" id="kpi-high">—</div></div>
-    <div class="kpi-card medium"><div class="kpi-label">Medium Risk Alerts</div><div class="kpi-value" id="kpi-medium">—</div></div>
-    <div class="kpi-card muted"><div class="kpi-label">Records Analysed</div><div class="kpi-value" id="kpi-records">—</div></div>
-  </div>
 
-  <p class="section-label">Analytics</p>
-  <div class="charts-grid">
-    <div class="chart-card"><div class="chart-title">Risk Distribution</div><div class="chart-wrap"><canvas id="chart-donut"></canvas></div></div>
-    <div class="chart-card"><div class="chart-title">Anomaly Score per User</div><div class="chart-wrap"><canvas id="chart-bar"></canvas></div></div>
-    <div class="chart-card"><div class="chart-title">Alerts Over Time</div><div class="chart-wrap"><canvas id="chart-line"></canvas></div></div>
-  </div>
-
-  <p class="section-label">Alerts — click any row for full AI analysis</p>
-  <div class="table-card">
-    <div class="table-header">
-      <span class="table-title">⚠ Active Alerts — HIGH &amp; MEDIUM Risk</span>
-      <span class="alert-count" id="alert-count">Loading…</span>
+  <!-- ── TAB 1: OVERVIEW ─────────────────────────────────── -->
+  <div id="tab-overview" class="tab-content active">
+    <p class="section-label">System Overview</p>
+    <div class="kpi-grid">
+      <div class="kpi-card blue"><div class="kpi-label">Users Monitored</div><div class="kpi-value" id="kpi-users">—</div></div>
+      <div class="kpi-card high"><div class="kpi-label">High Risk Alerts</div><div class="kpi-value" id="kpi-high">—</div></div>
+      <div class="kpi-card medium"><div class="kpi-label">Medium Risk Alerts</div><div class="kpi-value" id="kpi-medium">—</div></div>
+      <div class="kpi-card muted"><div class="kpi-label">Records Analysed</div><div class="kpi-value" id="kpi-records">—</div></div>
     </div>
-    <div id="alerts-table-wrap"><div class="empty-state">Loading alerts…</div></div>
+    <p class="section-label">Analytics</p>
+    <div class="charts-grid">
+      <div class="chart-card"><div class="chart-title">Risk Distribution</div><div class="chart-wrap"><canvas id="chart-donut"></canvas></div></div>
+      <div class="chart-card"><div class="chart-title">Anomaly Score per User</div><div class="chart-wrap"><canvas id="chart-bar"></canvas></div></div>
+      <div class="chart-card"><div class="chart-title">Alerts Over Time</div><div class="chart-wrap"><canvas id="chart-line"></canvas></div></div>
+    </div>
   </div>
+
+  <!-- ── TAB 2: USER TIMELINE ────────────────────────────── -->
+  <div id="tab-timeline" class="tab-content">
+    <p class="section-label">30-Day User Behaviour Timeline</p>
+
+    <div class="timeline-controls">
+      <select class="user-select" id="timeline-user" onchange="loadTimeline()">
+        <option value="Victim">Victim</option>
+      </select>
+      <div class="timeline-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--low)"></div>Normal Day</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--medium)"></div>Suspicious</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--high)"></div>Attack Day</div>
+      </div>
+      <span class="phase-label phase-normal">Days 1–27: Baseline</span>
+      <span class="phase-label phase-attack">Days 28–30: Attack Phase</span>
+    </div>
+
+    <!-- Summary comparison -->
+    <div class="summary-grid" id="timeline-summary" style="display:none">
+      <div class="summary-card">
+        <h3>Normal Behaviour (Baseline)</h3>
+        <div id="normal-summary"></div>
+      </div>
+      <div class="summary-card">
+        <h3>Attack Phase Behaviour</h3>
+        <div id="attack-summary"></div>
+      </div>
+    </div>
+
+    <!-- Day by day cards -->
+    <p class="section-label" style="margin-bottom:16px">Day-by-Day Activity</p>
+    <div id="day-grid" class="day-grid">
+      <div class="empty-state">Select a user to view their timeline</div>
+    </div>
+
+    <!-- Timeline chart -->
+    <div class="chart-card" style="margin-top:24px">
+      <div class="chart-title">Activity Pattern — Anomaly Score Over Time</div>
+      <div class="chart-wrap" style="height:280px"><canvas id="chart-timeline"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ── TAB 3: ALERTS ───────────────────────────────────── -->
+  <div id="tab-alerts" class="tab-content">
+    <p class="section-label">Active Alerts — click any row for full AI analysis</p>
+    <div class="table-card">
+      <div class="table-header">
+        <span class="table-title">⚠ Active Alerts — HIGH & MEDIUM Risk</span>
+        <span class="alert-count" id="alert-count">Loading…</span>
+      </div>
+      <div id="alerts-table-wrap"><div class="empty-state">Loading alerts…</div></div>
+    </div>
+  </div>
+
 </main>
 
+<!-- Modal -->
 <div class="modal-overlay" id="modal" onclick="closeModal(event)">
   <div class="modal">
     <button class="modal-close" onclick="document.getElementById('modal').classList.remove('open')">✕</button>
@@ -147,18 +254,195 @@
 <script>
   Chart.defaults.color='#5a7a96';Chart.defaults.borderColor='#1a2a3a';Chart.defaults.font.family="'DM Sans',sans-serif";
   const C={HIGH:'#ff4d6d',MEDIUM:'#ffd60a',LOW:'#00d4ff'};
+  let timelineChart = null;
+
   async function api(p){return(await fetch(p)).json()}
 
-  (async()=>{await Promise.all([loadSummary(),loadDonut(),loadBar(),loadLine(),loadAlerts()])})();
+  // ── Tab switching ────────────────────────────────────────
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach((t,i)=>{
+      const tabs=['overview','timeline','alerts'];
+      t.classList.toggle('active', tabs[i]===name);
+    });
+    document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+    document.getElementById('tab-'+name).classList.add('active');
+    if(name==='timeline') loadTimeline();
+    if(name==='alerts') loadAlerts();
+  }
 
-  async function loadSummary(){const d=await api('/api/summary');setText('kpi-users',d.total_users);setText('kpi-high',d.high_risk_alerts);setText('kpi-medium',d.medium_risk_alerts);setText('kpi-records',d.records_analysed)}
+  // ── Init ─────────────────────────────────────────────────
+  (async()=>{
+    await Promise.all([loadSummary(),loadDonut(),loadBar(),loadLine(),loadAlerts(),loadUserList()]);
+  })();
 
-  async function loadDonut(){const d=await api('/api/risk_dist');const c=d.labels.map(l=>C[l]||'#888');new Chart(document.getElementById('chart-donut'),{type:'doughnut',data:{labels:d.labels,datasets:[{data:d.values,backgroundColor:c.map(x=>x+'33'),borderColor:c,borderWidth:2,hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{padding:14,boxWidth:10}}},cutout:'65%'}})}
+  async function loadUserList() {
+    const d = await api('/api/user_scores');
+    const sel = document.getElementById('timeline-user');
+    sel.innerHTML = '';
+    d.labels.forEach(u => {
+      const opt = document.createElement('option');
+      opt.value = u; opt.textContent = u;
+      if(u === 'Victim') opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
 
-  async function loadBar(){const d=await api('/api/user_scores');const bc=d.values.map(v=>v<=-0.15?C.HIGH+'cc':v<=-0.05?C.MEDIUM+'cc':C.LOW+'cc');new Chart(document.getElementById('chart-bar'),{type:'bar',data:{labels:d.labels,datasets:[{label:'Avg Anomaly Score',data:d.values,backgroundColor:bc,borderRadius:4,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:'#1a2a3a'}},y:{grid:{color:'#1a2a3a'},ticks:{callback:v=>v.toFixed(2)}}}}})}
+  async function loadSummary(){
+    const d=await api('/api/summary');
+    setText('kpi-users',d.total_users);setText('kpi-high',d.high_risk_alerts);
+    setText('kpi-medium',d.medium_risk_alerts);setText('kpi-records',d.records_analysed);
+  }
 
-  async function loadLine(){const d=await api('/api/timeline');new Chart(document.getElementById('chart-line'),{type:'line',data:{labels:d.labels,datasets:[{label:'HIGH',data:d.high,borderColor:C.HIGH,backgroundColor:C.HIGH+'22',tension:0.4,fill:true,pointRadius:3},{label:'MEDIUM',data:d.medium,borderColor:C.MEDIUM,backgroundColor:C.MEDIUM+'22',tension:0.4,fill:true,pointRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10,padding:12}}},scales:{x:{grid:{color:'#1a2a3a'},ticks:{maxTicksLimit:8}},y:{grid:{color:'#1a2a3a'},beginAtZero:true,ticks:{stepSize:1}}}}})}
+  async function loadDonut(){
+    const d=await api('/api/risk_dist');
+    const c=d.labels.map(l=>C[l]||'#888');
+    new Chart(document.getElementById('chart-donut'),{type:'doughnut',data:{labels:d.labels,datasets:[{data:d.values,backgroundColor:c.map(x=>x+'33'),borderColor:c,borderWidth:2,hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{padding:14,boxWidth:10}}},cutout:'65%'}});
+  }
 
+  async function loadBar(){
+    const d=await api('/api/user_scores');
+    const bc=d.values.map(v=>v<=-0.15?C.HIGH+'cc':v<=-0.05?C.MEDIUM+'cc':C.LOW+'cc');
+    new Chart(document.getElementById('chart-bar'),{type:'bar',data:{labels:d.labels,datasets:[{label:'Avg Anomaly Score',data:d.values,backgroundColor:bc,borderRadius:4,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:'#1a2a3a'}},y:{grid:{color:'#1a2a3a'},ticks:{callback:v=>v.toFixed(2)}}}}});
+  }
+
+  async function loadLine(){
+    const d=await api('/api/timeline');
+    new Chart(document.getElementById('chart-line'),{type:'line',data:{labels:d.labels,datasets:[{label:'HIGH',data:d.high,borderColor:C.HIGH,backgroundColor:C.HIGH+'22',tension:0.4,fill:true,pointRadius:3},{label:'MEDIUM',data:d.medium,borderColor:C.MEDIUM,backgroundColor:C.MEDIUM+'22',tension:0.4,fill:true,pointRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10,padding:12}}},scales:{x:{grid:{color:'#1a2a3a'},ticks:{maxTicksLimit:8}},y:{grid:{color:'#1a2a3a'},beginAtZero:true,ticks:{stepSize:1}}}}});
+  }
+
+  // ── User Timeline ─────────────────────────────────────────
+  async function loadTimeline() {
+    const username = document.getElementById('timeline-user').value;
+    if(!username) return;
+
+    const data = await api(`/api/timeline_user/${username}`);
+    if(!data || !data.length) {
+      document.getElementById('day-grid').innerHTML = '<div class="empty-state">No data for this user yet.</div>';
+      return;
+    }
+
+    // Sort by date
+    data.sort((a,b) => new Date(a.window) - new Date(b.window));
+
+    // Separate normal vs attack days
+    const attackDays = data.filter(d => d.risk_level === 'HIGH' || d.risk_level === 'MEDIUM');
+    const normalDays = data.filter(d => !d.risk_level || d.risk_level === 'LOW');
+
+    // Show summary comparison
+    buildSummary(normalDays, attackDays);
+
+    // Build day cards
+    const grid = document.getElementById('day-grid');
+    grid.innerHTML = data.map(day => {
+      const isAttack = day.risk_level === 'HIGH' || day.risk_level === 'MEDIUM';
+      const riskClass = isAttack ? 'attack-day' : '';
+      const riskBadge = day.risk_level
+        ? `<div class="day-risk"><span class="badge ${day.risk_level}">${day.risk_level}</span></div>`
+        : '<div class="day-risk"><span class="badge NORMAL">NORMAL</span></div>';
+
+      const loginHour = day.login_count > 0 ? '~09:00' : 'No login';
+      const offPct = Math.round((day.off_hours_ratio||0)*100);
+      const suspClass = (day.suspicious_process_count||0) > 0 ? 'danger' : '';
+      const offClass  = offPct > 50 ? 'danger' : offPct > 20 ? 'warn' : '';
+
+      return `<div class="day-card ${riskClass}">
+        <div class="day-date">${day.window}</div>
+        ${riskBadge}
+        <div class="day-stats">
+          <div class="day-stat"><label>Logins</label><span>${day.login_count||0}</span></div>
+          <div class="day-stat"><label>Failed</label><span class="${(day.failed_login_count||0)>5?'danger':''}">${day.failed_login_count||0}</span></div>
+          <div class="day-stat"><label>Processes</label><span>${day.process_count||0}</span></div>
+          <div class="day-stat"><label>Suspicious</label><span class="${suspClass}">${day.suspicious_process_count||0}</span></div>
+          <div class="day-stat"><label>Off-Hours</label><span class="${offClass}">${offPct}%</span></div>
+          <div class="day-stat"><label>Tasks Created</label><span class="${(day.scheduled_tasks_created||0)>0?'warn':''}">${day.scheduled_tasks_created||0}</span></div>
+        </div>
+        ${isAttack ? '<div class="day-processes" style="color:var(--high)">⚠ Anomalous behaviour detected</div>' : '<div class="day-processes">Normal activity pattern</div>'}
+      </div>`;
+    }).join('');
+
+    // Build timeline chart
+    buildTimelineChart(data);
+  }
+
+  function buildSummary(normalDays, attackDays) {
+    const avg = (arr, key) => arr.length ? (arr.reduce((s,d)=>s+(d[key]||0),0)/arr.length).toFixed(1) : '—';
+
+    const normalHtml = `
+      <div class="summary-row"><label>Avg Login Time</label><span>~09:00 AM</span></div>
+      <div class="summary-row"><label>Avg Processes/Day</label><span>${avg(normalDays,'process_count')}</span></div>
+      <div class="summary-row"><label>Avg Failed Logins</label><span>${avg(normalDays,'failed_login_count')}</span></div>
+      <div class="summary-row"><label>Avg Off-Hours Activity</label><span>${Math.round(parseFloat(avg(normalDays,'off_hours_ratio'))*100)}%</span></div>
+      <div class="summary-row"><label>Suspicious Processes</label><span style="color:var(--low)">0</span></div>
+      <div class="summary-row"><label>Scheduled Tasks</label><span style="color:var(--low)">0</span></div>`;
+
+    const attackHtml = attackDays.length ? `
+      <div class="summary-row"><label>Login Time</label><span style="color:var(--high)">~02:00 AM (Off-hours)</span></div>
+      <div class="summary-row"><label>Avg Processes/Day</label><span style="color:var(--medium)">${avg(attackDays,'process_count')}</span></div>
+      <div class="summary-row"><label>Avg Failed Logins</label><span style="color:var(--high)">${avg(attackDays,'failed_login_count')}</span></div>
+      <div class="summary-row"><label>Avg Off-Hours Activity</label><span style="color:var(--high)">${Math.round(parseFloat(avg(attackDays,'off_hours_ratio'))*100)}%</span></div>
+      <div class="summary-row"><label>Suspicious Processes</label><span style="color:var(--high)">${avg(attackDays,'suspicious_process_count')} avg</span></div>
+      <div class="summary-row"><label>Scheduled Tasks</label><span style="color:var(--high)">${avg(attackDays,'scheduled_tasks_created')} avg</span></div>` :
+      '<div class="summary-row"><label>No attack days detected yet</label><span>—</span></div>';
+
+    document.getElementById('normal-summary').innerHTML = normalHtml;
+    document.getElementById('attack-summary').innerHTML = attackHtml;
+    document.getElementById('timeline-summary').style.display = 'grid';
+  }
+
+  function buildTimelineChart(data) {
+    const labels = data.map(d => d.window);
+    const scores = data.map(d => d.anomaly_score || 0);
+    const colors = data.map(d =>
+      d.risk_level === 'HIGH'   ? C.HIGH :
+      d.risk_level === 'MEDIUM' ? C.MEDIUM : C.LOW
+    );
+
+    if(timelineChart) timelineChart.destroy();
+
+    timelineChart = new Chart(document.getElementById('chart-timeline'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Anomaly Score',
+          data: scores,
+          borderColor: '#00d4ff',
+          backgroundColor: 'rgba(0,212,255,0.1)',
+          pointBackgroundColor: colors,
+          pointBorderColor: colors,
+          pointRadius: 5,
+          tension: 0.3,
+          fill: true,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                const d = data[ctx.dataIndex];
+                const risk = d.risk_level || 'LOW';
+                return `Score: ${ctx.parsed.y.toFixed(4)} | Risk: ${risk}`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { grid: { color: '#1a2a3a' }, ticks: { maxTicksLimit: 10 } },
+          y: {
+            grid: { color: '#1a2a3a' },
+            ticks: { callback: v => v.toFixed(2) },
+            // Draw threshold lines
+          }
+        }
+      }
+    });
+  }
+
+  // ── Alerts ────────────────────────────────────────────────
   async function loadAlerts(){
     const alerts=await api('/api/alerts');
     const wrap=document.getElementById('alerts-table-wrap');
@@ -181,18 +465,34 @@
     document.getElementById('modal-user').textContent=`👤 ${a.username}`;
     document.getElementById('modal-meta').textContent=`${a.window||''} · Risk: ${a.risk_level} · Score: ${parseFloat(a.anomaly_score||0).toFixed(4)}`;
     let mitreItems='';
-    try{const t=JSON.parse(a.llm_mitre_techniques||'[]');mitreItems=t.map(x=>`<div class="mitre-item"><div class="mitre-id">${x.id}</div><div class="mitre-name">${x.name}</div><div class="mitre-relevance">${x.relevance}</div></div>`).join('')}catch(e){}
+    try{
+      const t=JSON.parse(a.llm_mitre_techniques||'[]');
+      mitreItems=t.map(x=>{
+        const tactic = x.tactic ? `<span class="mitre-tactic">${x.tactic}</span>` : '';
+        const desc   = x.description ? `<div class="mitre-desc">${x.description}</div>` : '';
+        const rel    = x.relevance ? `<div class="mitre-relevance">${x.relevance}</div>` : '';
+        const url    = x.url ? `<a class="mitre-url" href="${x.url}" target="_blank">View on MITRE ATT&CK: ${x.url}</a>` : '';
+        return `<div class="mitre-item">
+          <div class="mitre-id">${x.id} ${tactic}</div>
+          <div class="mitre-name">${x.name}</div>
+          ${desc}${rel}${url}
+        </div>`;
+      }).join('');
+    }catch(e){}
     const fl=(val,d,w)=>{const v=parseFloat(val)||0;return v>=d?'danger':v>=w?'warn':''};
     document.getElementById('modal-body').innerHTML=`
       ${a.llm_narrative?`<div class="llm-panel">
-        <div class="llm-panel-title">AI Analysis <span class="ai-tag">CLAUDE</span></div>
+        <div class="llm-panel-title">AI Analysis <span class="ai-tag">GEMINI</span></div>
         <div class="llm-narrative">${a.llm_narrative}</div>
         <div class="llm-grid">
           <div class="llm-field"><label>Threat Category</label><p>${a.llm_threat_category||'—'}</p></div>
           <div class="llm-field"><label>AI Confidence</label><p><span class="conf-badge conf-${a.llm_confidence}">${a.llm_confidence||'—'}</span></p></div>
         </div>
         ${mitreItems?`<div class="llm-field" style="margin-bottom:16px"><label>MITRE ATT&CK Techniques</label><div class="mitre-list">${mitreItems}</div></div>`:''}
-        <div class="action-box"><label style="font-family:var(--font-mono);font-size:10px;color:var(--medium);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">⚡ Recommended Action</label><p>${a.llm_recommended_action||'—'}</p></div>
+        ${a.llm_attack_chain ? `<div class="attack-chain-box"><label style="font-family:var(--font-mono);font-size:10px;color:var(--medium);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">Attack Chain</label><p>${a.llm_attack_chain}</p></div>` : ''}
+        ${a.llm_ioc_indicators ? `<div class="ioc-box"><label style="font-family:var(--font-mono);font-size:10px;color:var(--high);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">Indicators of Compromise</label><p>${a.llm_ioc_indicators}</p></div>` : ''}
+        <div class="action-box"><label style="font-family:var(--font-mono);font-size:10px;color:var(--medium);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">Recommended Action</label><p>${a.llm_recommended_action||'—'}</p></div>
+        ${a.llm_severity_justification ? `<div style="margin-top:10px;font-size:11px;color:var(--muted);font-style:italic">${a.llm_severity_justification}</div>` : ''}
       </div>`:''}
       <hr class="divider"/>
       <p class="section-label" style="margin-bottom:14px">Behavioural Features</p>

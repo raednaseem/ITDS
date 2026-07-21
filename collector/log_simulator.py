@@ -1,28 +1,22 @@
 """
 collector/log_simulator.py
 ───────────────────────────
-Generates realistic synthetic Windows Event Log data so the project can
-be demonstrated without needing a live Windows environment.
+Generates realistic synthetic Windows Event Log data.
 
-WHAT IT SIMULATES
-─────────────────
-• 5 users with realistic 9-to-5 login patterns across 30 days
-• Normal background noise: occasional failed logins, varied processes
-• An "insider threat" user (default: "eve") whose behaviour CHANGES in
-  the last 3 days:
-    - Logs in during odd hours (1–3 AM)
-    - Floods the log with failed login attempts (credential stuffing)
-    - Executes known hacking tools (mimikatz.exe, psexec.exe …)
-    - Creates scheduled tasks (persistence mechanism)
-    - Logs into multiple computers (lateral movement)
+USERS
+─────
+  Victim  — the monitored user (matches real Windows 10 machine username)
+  alice, bob, charlie, dave — background users for baseline contrast
 
-LEARNING NOTE:
-  Real-world UEBA (User & Entity Behaviour Analytics) works exactly like
-  this simulation:
-    1. Build a baseline from weeks of "normal" activity
-    2. Look for statistical deviation from that baseline
-  The anomaly detector doesn't need labelled data — it only needs enough
-  history to learn what's normal.
+BASELINE BEHAVIOUR (days 1-30)
+───────────────────────────────
+  Victim logs in at exactly 09:00 every weekday
+  Runs only standard office processes
+  Never works off-hours
+  Never accesses other computers
+  Zero failed logins
+  This creates a very tight, predictable cluster for the Isolation Forest
+  so ANY deviation (folder access at odd hours, attack tools) stands out clearly
 """
 
 import random
@@ -34,56 +28,59 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-# ── Population constants ─────────────────────────────────────
-USERS = ["alice", "bob", "charlie", "dave", "eve"]
+USERS = ["Victim", "alice", "bob", "charlie", "dave"]
 
 COMPUTERS = [
-    "WKSTN-ALICE", "WKSTN-BOB", "WKSTN-CHARLIE",
-    "WKSTN-DAVE",  "WKSTN-EVE", "SERVER-01",
+    "DESKTOP-6SSLK6R",   # Victim's real machine hostname
+    "WKSTN-ALICE",
+    "WKSTN-BOB",
+    "WKSTN-CHARLIE",
+    "WKSTN-DAVE",
 ]
 
-NORMAL_PROCESSES = [
-    "chrome.exe", "excel.exe", "word.exe", "outlook.exe",
-    "explorer.exe", "teams.exe", "notepad.exe", "powershell.exe",
-    "cmd.exe", "python.exe", "svchost.exe", "taskmgr.exe",
-    "mmc.exe", "winword.exe", "acrobat.exe",
+# Processes Victim normally runs — deliberately narrow and predictable
+VICTIM_NORMAL_PROCESSES = [
+    "chrome.exe",
+    "outlook.exe",
+    "winword.exe",
+    "excel.exe",
+    "explorer.exe",
+    "teams.exe",
+    "notepad.exe",
+    "acrobat.exe",
 ]
 
-# Tools commonly flagged by threat intel feeds
-SUSPICIOUS_PROCESSES = [
-    "mimikatz.exe", "psexec.exe", "netcat.exe", "nc.exe",
-    "procdump.exe", "wce.exe", "fgdump.exe", "gsecdump.exe",
-    "pwdump7.exe", "lazagne.exe",
+# Background user processes — slightly more varied
+NORMAL_PROCESSES = VICTIM_NORMAL_PROCESSES + [
+    "powershell.exe",
+    "cmd.exe",
+    "mmc.exe",
+    "taskmgr.exe",
+    "python.exe",
+    "code.exe",
+    "slack.exe",
 ]
 
 
-# ── Public API ───────────────────────────────────────────────
-
-def generate_logs(days: int = 30, anomaly_users: list | None = None) -> pd.DataFrame:
+def generate_logs(days: int = 30, anomaly_users=None) -> pd.DataFrame:
     """
-    Generate a synthetic event log DataFrame.
+    Generate synthetic event log data.
 
     Parameters
     ----------
-    days : int
-        Days of history to simulate.
-    anomaly_users : list
-        Usernames that should exhibit insider-threat behaviour
-        in the final 3 days.  Defaults to ["eve"].
-
-    Returns
-    -------
-    pd.DataFrame  sorted by timestamp ascending.
+    days         : int   Days of history to generate
+    anomaly_users: list  Users to inject threat behaviour into (last 3 days)
+                        Pass [] for clean baseline (no attacks)
     """
     if anomaly_users is None:
-        anomaly_users = ["eve"]
+        anomaly_users = []
 
     logger.info(
-        f"Simulating {days} days of Windows Event Log data "
-        f"for {len(USERS)} users  (threat actors: {anomaly_users}) …"
+        f"Generating {days} days of logs for {len(USERS)} users "
+        f"(threat actors: {anomaly_users if anomaly_users else 'none'}) ..."
     )
 
-    all_events: list[dict] = []
+    all_events = []
     start_date = datetime.now() - timedelta(days=days)
 
     for user in USERS:
@@ -101,104 +98,81 @@ def generate_logs(days: int = 30, anomaly_users: list | None = None) -> pd.DataF
           .sort_values("timestamp")
           .reset_index(drop=True)
     )
-    logger.info(f"Generated {len(df):,} events total.")
+    logger.info(f"Generated {len(df):,} events.")
     return df
 
-
-# ── Per-user event generation ────────────────────────────────
 
 def _generate_user_events(
     username: str,
     start_date: datetime,
     days: int,
     is_threat: bool,
-) -> list[dict]:
-    events: list[dict] = []
+) -> list:
+    events = []
     anomaly_start = datetime.now() - timedelta(days=3)
 
     for day_offset in range(days):
         day = start_date + timedelta(days=day_offset)
 
-        # Most users skip weekends
-        if day.weekday() >= 5 and random.random() < 0.80:
+        # Skip weekends for all users
+        if day.weekday() >= 5:
             continue
 
         inject = is_threat and day >= anomaly_start
 
-        # ── Login time ──────────────────────────────────────
-        if inject:
-            login_hour = random.choice([1, 2, 3, 23])
+        if username == "Victim" and not inject:
+            # Victim has VERY consistent normal behaviour
+            # Always logs in at exactly 09:00, logs off at 17:30
+            login_hour   = 9
+            login_minute = 0
+            logout_hour  = 17
+            logout_minute = 30
+            computer     = "DESKTOP-6SSLK6R"
+            proc_pool    = VICTIM_NORMAL_PROCESSES
+            proc_count   = random.randint(6, 10)
+            fail_count   = 0   # Victim never has failed logins normally
         else:
-            login_hour = int(np.clip(random.gauss(9, 1), 7, 11))
+            # Background users have more varied but still normal behaviour
+            login_hour   = int(np.clip(random.gauss(9, 0.5), 8, 10))
+            login_minute = random.randint(0, 59)
+            logout_hour  = int(np.clip(random.gauss(17, 0.5), 16, 18))
+            logout_minute = random.randint(0, 59)
+            computer     = f"WKSTN-{username.upper()}"
+            proc_pool    = NORMAL_PROCESSES
+            proc_count   = random.randint(5, 15)
+            fail_count   = random.randint(0, 1)
 
-        login_time = day.replace(
-            hour=login_hour,
-            minute=random.randint(0, 59),
-            second=random.randint(0, 59),
-        )
+        login_time  = day.replace(hour=login_hour,  minute=login_minute,  second=0)
+        logout_time = day.replace(hour=logout_hour, minute=logout_minute, second=0)
 
-        # Choose the user's primary computer (or roam if threat)
-        user_computer = f"WKSTN-{username.upper()}"
-        computer = (
-            random.choice(COMPUTERS) if inject
-            else user_computer
-        )
-
-        # ── 4624 — Successful logon ─────────────────────────
+        # 4624 — Logon
         events.append(_ev(login_time, 4624, username, computer))
 
-        # ── 4625 — Failed logons ────────────────────────────
-        fail_count = random.randint(0, 1) if not inject else random.randint(8, 18)
+        # 4625 — Failed logins
         for _ in range(fail_count):
-            ft = login_time + timedelta(minutes=random.randint(1, 20))
+            ft = login_time + timedelta(minutes=random.randint(1, 10))
             events.append(_ev(ft, 4625, username, computer))
 
-        # ── 4688 — Process creation ─────────────────────────
-        logout_hour = int(np.clip(random.gauss(17, 1), 15, 20))
+        # 4688 — Process creation
         session_mins = max(10, (logout_hour - login_hour) * 60)
-        proc_count = (
-            random.randint(20, 45) if inject
-            else random.randint(5, 20)
-        )
-        proc_pool = (
-            NORMAL_PROCESSES + SUSPICIOUS_PROCESSES if inject
-            else NORMAL_PROCESSES
-        )
-
         for _ in range(proc_count):
             pt = login_time + timedelta(minutes=random.randint(1, session_mins))
             proc = random.choice(proc_pool)
             events.append(_ev(pt, 4688, username, computer, process=proc))
 
-        # ── 4698 — Scheduled task (persistence) ────────────
-        if inject and random.random() < 0.70:
-            tt = login_time + timedelta(minutes=random.randint(5, 30))
-            events.append(_ev(tt, 4698, username, computer))
-
-        # ── 7045 — New service installed (persistence) ──────
-        if inject and random.random() < 0.30:
-            st = login_time + timedelta(minutes=random.randint(5, 60))
-            events.append(_ev(st, 7045, username, computer, process="evil_service.exe"))
-
-        # ── 4634 — Logoff ───────────────────────────────────
-        logoff_time = day.replace(
-            hour=logout_hour,
-            minute=random.randint(0, 59),
-            second=random.randint(0, 59),
-        )
-        events.append(_ev(logoff_time, 4634, username, computer))
+        # 4634 — Logoff
+        events.append(_ev(logout_time, 4634, username, computer))
 
     return events
 
 
 def _ev(
     timestamp: datetime,
-    event_id: int,
-    username: str,
-    computer: str,
-    process: str = "",
+    event_id:  int,
+    username:  str,
+    computer:  str,
+    process:   str = "",
 ) -> dict:
-    """Build a single event dict."""
     return {
         "timestamp": timestamp,
         "event_id":  event_id,

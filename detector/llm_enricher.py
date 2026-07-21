@@ -1,21 +1,29 @@
 """
 detector/llm_enricher.py
 ─────────────────────────
-Uses Google Gemini (free tier) to enrich anomaly alerts.
+Uses Groq API (free tier) for LLM alert enrichment with detailed
+MITRE ATT&CK technique information.
 
-HOW TO GET YOUR FREE API KEY
-─────────────────────────────
-  1. Go to https://aistudio.google.com
-  2. Sign in with your Google account
-  3. Click "Get API Key" → "Create API Key"
+WHY GROQ?
+─────────
+- Free tier: 14,400 requests/day
+- No quota issues
+- Very fast responses (sub-second)
+
+HOW TO GET A FREE API KEY
+──────────────────────────
+  1. Go to https://console.groq.com
+  2. Sign up with Google or email
+  3. Click API Keys -> Create API Key
   4. Set environment variable:
-     Windows:  setx GOOGLE_API_KEY "your-key-here"  (restart terminal after)
-     Linux:    export GOOGLE_API_KEY="your-key-here"
+     Linux:   export GROQ_API_KEY="your-key-here"
+     Windows: setx GROQ_API_KEY "your-key-here"
 """
 
 import json
 import logging
 import os
+import re
 import time
 import urllib.request
 import urllib.error
@@ -24,198 +32,228 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-GEMINI_MODELS = [
-    "gemini-2.0-flash",
-    "gemini-2.5-flash",
-    "gemini-2.0-flash-lite",
-]
-
-GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-REQUEST_DELAY_SECONDS = 4.5
+GROQ_API_URL  = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODEL    = "llama-3.1-8b-instant"
+REQUEST_DELAY = 2.0
 
 
 def enrich_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
     if alerts.empty:
         return alerts
 
-    api_key = os.environ.get("GOOGLE_API_KEY", "").strip()
+    api_key = os.environ.get("GROQ_API_KEY", "").strip()
 
     if not api_key:
-        print("\n  [LLM] GOOGLE_API_KEY not set — skipping AI enrichment.")
-        print("  [LLM] Get a free key at https://aistudio.google.com\n")
-        return _add_fallback_columns(alerts, "GOOGLE_API_KEY not configured.")
+        print("\n  [LLM] GROQ_API_KEY not set — skipping AI enrichment.")
+        print("  [LLM] Get a free key at https://console.groq.com\n")
+        return _add_fallback_columns(alerts, "GROQ_API_KEY not configured.")
 
-    working_model = _find_working_model(api_key)
-    if not working_model:
-        return _add_fallback_columns(alerts, "Gemini API unreachable.")
+    if not _test_connection(api_key):
+        return _add_fallback_columns(alerts, "Groq API unreachable — check key.")
 
-    print(f"\n  [LLM] Using model: {working_model}")
-    print(f"  [LLM] Enriching {len(alerts)} alert(s) ...\n")
+    print(f"\n  [LLM] Groq connected ({GROQ_MODEL})")
+    print(f"  [LLM] Enriching {len(alerts)} alert(s) with MITRE ATT&CK mapping ...\n")
 
     enriched_rows = []
-    total = len(alerts)
-
     for i, (_, row) in enumerate(alerts.iterrows(), 1):
-        print(f"  [LLM] Alert {i}/{total} — user: {row['username']} [{row['risk_level']}]")
-        result = _enrich_single(row, api_key, working_model)
+        print(f"  [LLM] Alert {i}/{len(alerts)} — {row['username']} [{row['risk_level']}]")
+        result = _enrich_single(row, api_key)
         enriched_rows.append({**row.to_dict(), **result})
-        if i < total:
-            time.sleep(REQUEST_DELAY_SECONDS)
+        if i < len(alerts):
+            time.sleep(REQUEST_DELAY)
 
     print("\n  [LLM] Enrichment complete.\n")
     return pd.DataFrame(enriched_rows)
 
 
-def _find_working_model(api_key: str) -> str | None:
-    test_payload = json.dumps({
-        "contents": [{"parts": [{"text": "Reply with the word OK only."}]}],
-        "generationConfig": {"maxOutputTokens": 5},
+def _test_connection(api_key: str) -> bool:
+    payload = json.dumps({
+        "model": GROQ_MODEL,
+        "messages": [{"role": "user", "content": "Reply OK only."}],
+        "max_tokens": 5,
     }).encode("utf-8")
 
-    for model in GEMINI_MODELS:
-        url = f"{GEMINI_BASE_URL}/{model}:generateContent?key={api_key}"
-        req = urllib.request.Request(
-            url, data=test_payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                if resp.status == 200:
-                    print(f"  [LLM] Connected to Gemini ({model}) OK")
-                    return model
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", errors="ignore")
-            print(f"  [LLM] Model {model} failed (HTTP {e.code}): {body[:150]}")
-        except Exception as e:
-            print(f"  [LLM] Model {model} failed: {e}")
-
-    print("\n  [LLM] ERROR: Could not connect to any Gemini model.")
-    print("  [LLM] Visit https://aistudio.google.com to verify your key.\n")
-    return None
+    req = urllib.request.Request(
+        GROQ_API_URL, data=payload,
+        headers={
+            "Content-Type":  "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status == 200:
+                print("  [LLM] Groq API connection OK")
+                return True
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="ignore")
+        print(f"  [LLM] Groq API error (HTTP {e.code}): {body[:200]}")
+    except Exception as e:
+        print(f"  [LLM] Groq connection failed: {e}")
+    return False
 
 
-def _enrich_single(row: pd.Series, api_key: str, model: str) -> dict:
+def _enrich_single(row: pd.Series, api_key: str) -> dict:
     prompt  = _build_prompt(row)
     payload = json.dumps({
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 800},
+        "model":       GROQ_MODEL,
+        "messages":    [{"role": "user", "content": prompt}],
+        "max_tokens":  900,
+        "temperature": 0.1,
     }).encode("utf-8")
 
-    url = f"{GEMINI_BASE_URL}/{model}:generateContent?key={api_key}"
     req = urllib.request.Request(
-        url, data=payload,
-        headers={"Content-Type": "application/json"},
+        GROQ_API_URL, data=payload,
+        headers={
+            "Content-Type":  "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
         method="POST",
     )
 
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        raw_text = (
-            data.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [{}])[0]
-                .get("text", "")
-        )
-        return _parse_response(raw_text)
-
+            data     = json.loads(resp.read().decode("utf-8"))
+            raw_text = data["choices"][0]["message"]["content"]
+            return _parse_response(raw_text, row)
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", errors="ignore")
-        print(f"  [LLM] HTTP error {e.code}: {body[:200]}")
+        print(f"  [LLM] HTTP {e.code}: {body[:200]}")
         return _fallback(row)
-    except Exception as exc:
-        print(f"  [LLM] Request failed: {exc}")
+    except Exception as e:
+        print(f"  [LLM] Request failed: {e}")
         return _fallback(row)
 
 
 def _build_prompt(row: pd.Series) -> str:
-    return f"""You are a senior SOC analyst reviewing a user behaviour anomaly alert from an insider threat detection system on a Windows 11 endpoint.
+    """
+    Build a detailed SOC analyst prompt that requests rich MITRE ATT&CK
+    technique information including tactic, description, and URL.
+    """
+    susp      = int(row.get("suspicious_process_count", 0))
+    tasks     = int(row.get("scheduled_tasks_created", 0))
+    off_ratio = float(row.get("off_hours_ratio", 0))
+    failed    = int(row.get("failed_login_count", 0))
+    computers = int(row.get("unique_computers", 0))
+    processes = int(row.get("process_count", 0))
+    score     = float(row.get("anomaly_score", 0))
+
+    return f"""You are a senior SOC (Security Operations Centre) analyst and MITRE ATT&CK expert.
+Analyse this Windows endpoint insider threat alert and provide a detailed response.
+Respond ONLY with a valid JSON object. No markdown. No backticks. Start with {{ end with }}.
 
 ALERT DATA:
-- Username:                {row.get('username', 'unknown')}
-- Date:                    {row.get('window', 'unknown')}
-- Risk Level:              {row.get('risk_level', 'unknown')}
-- Anomaly Score:           {row.get('anomaly_score', 0):.4f}  (more negative = more anomalous)
-- System-generated reason: {row.get('reason', 'N/A')}
+- Username:              {row.get("username", "unknown")}
+- Date:                  {row.get("window", "unknown")}
+- Risk Level:            {row.get("risk_level", "unknown")}
+- Anomaly Score:         {score:.4f} (more negative = more anomalous)
+- System reason:         {row.get("reason", "N/A")}
 
 BEHAVIOURAL FEATURES:
-- Successful logins:           {int(row.get('login_count', 0))}
-- Failed login attempts:       {int(row.get('failed_login_count', 0))}
-- Failed login ratio:          {float(row.get('failed_login_ratio', 0)):.1%}
-- Unique computers accessed:   {int(row.get('unique_computers', 0))}
-- Processes launched:          {int(row.get('process_count', 0))}
-- Unique processes:            {int(row.get('unique_processes', 0))}
-- Suspicious tools executed:   {int(row.get('suspicious_process_count', 0))}
-- Off-hours events:            {int(row.get('off_hours_events', 0))}
-- Off-hours ratio:             {float(row.get('off_hours_ratio', 0)):.1%}
-- Scheduled tasks created:     {int(row.get('scheduled_tasks_created', 0))}
-- New services installed:      {int(row.get('services_installed', 0))}
-- Avg session duration (mins): {float(row.get('session_duration_avg', 0)):.1f}
-- Activity spread (hours):     {int(row.get('activity_spread', 0))}
+- Failed login attempts:    {failed}
+- Suspicious processes:     {susp}
+- Off-hours activity:       {off_ratio:.0%}
+- Scheduled tasks created:  {tasks}
+- Unique computers accessed:{computers}
+- Total processes launched: {processes}
 
-You MUST respond with ONLY a valid JSON object.
-Do NOT include any markdown, code fences, backticks, or explanation.
-Start your response with {{ and end with }}.
+Provide a thorough MITRE ATT&CK analysis. For each technique include:
+- The exact technique ID (e.g. T1003.001)
+- The full technique name
+- The ATT&CK tactic it belongs to (e.g. Credential Access, Persistence, etc.)
+- A specific explanation of why this technique applies to THIS alert
+- The direct URL to the MITRE ATT&CK page
 
+Required JSON format (return exactly this structure):
 {{
-  "narrative": "2-3 sentence plain-English explanation for a non-technical manager.",
+  "narrative": "3-4 sentence plain-English explanation of what this behaviour pattern suggests, written for a non-technical manager. Mention specific suspicious indicators observed.",
   "mitre_techniques": [
-    {{"id": "TXXXX", "name": "Technique Name", "relevance": "One sentence why this applies."}}
+    {{
+      "id": "T1003",
+      "name": "OS Credential Dumping",
+      "tactic": "Credential Access",
+      "description": "Adversaries attempt to dump credentials to obtain account login information. This technique is used to access other systems or resources.",
+      "relevance": "Specific explanation of why this technique applies to this exact alert based on the behavioural features above.",
+      "url": "https://attack.mitre.org/techniques/T1003/"
+    }}
   ],
-  "recommended_action": "Specific action the SOC analyst should take right now.",
+  "attack_chain": "Brief description of the likely attack chain — what the attacker likely did step by step based on the evidence.",
+  "recommended_action": "Specific prioritised action the SOC analyst should take immediately, including which systems to check and who to notify.",
+  "ioc_indicators": "List of indicators of compromise to look for based on this alert (process names, registry keys, file paths, etc.)",
   "confidence": "HIGH or MEDIUM or LOW",
-  "threat_category": "One of: Credential Access / Lateral Movement / Persistence / Exfiltration / Reconnaissance / Insider Abuse / False Positive"
+  "threat_category": "One of: Credential Access / Lateral Movement / Persistence / Exfiltration / Reconnaissance / Insider Abuse / False Positive",
+  "severity_justification": "One sentence explaining why this was rated as the given risk level."
 }}"""
 
 
-def _parse_response(raw: str) -> dict:
+def _parse_response(raw: str, row: pd.Series) -> dict:
+    """Robustly parse Groq JSON response."""
     try:
         clean = raw.strip()
+        clean = re.sub(r'```[\w]*', '', clean).replace('```', '').strip()
 
-        # Remove all markdown fence variations
-        clean = clean.replace("```json", "").replace("```", "").strip()
-
-        # Extract just the JSON object
         start = clean.find("{")
         end   = clean.rfind("}") + 1
-        if start != -1 and end > start:
-            clean = clean[start:end]
+        if start == -1 or end == 0:
+            raise ValueError("No JSON object found in response")
 
-        parsed = json.loads(clean)
+        parsed = json.loads(clean[start:end])
+
+        # Validate confidence
+        conf = parsed.get("confidence", "MEDIUM")
+        if conf not in ("HIGH", "MEDIUM", "LOW"):
+            conf = "MEDIUM"
+
+        # Ensure all MITRE techniques have required fields
+        techniques = parsed.get("mitre_techniques", [])
+        for t in techniques:
+            if "url" not in t:
+                tid = t.get("id", "").replace(".", "/")
+                t["url"] = f"https://attack.mitre.org/techniques/{tid}/"
+            if "tactic" not in t:
+                t["tactic"] = "Unknown"
+            if "description" not in t:
+                t["description"] = ""
+
         return {
-            "llm_narrative":          parsed.get("narrative", ""),
-            "llm_mitre_techniques":   json.dumps(parsed.get("mitre_techniques", [])),
-            "llm_recommended_action": parsed.get("recommended_action", ""),
-            "llm_confidence":         parsed.get("confidence", "MEDIUM"),
-            "llm_threat_category":    parsed.get("threat_category", "Unknown"),
+            "llm_narrative":           parsed.get("narrative", ""),
+            "llm_mitre_techniques":    json.dumps(techniques),
+            "llm_attack_chain":        parsed.get("attack_chain", ""),
+            "llm_recommended_action":  parsed.get("recommended_action", ""),
+            "llm_ioc_indicators":      parsed.get("ioc_indicators", ""),
+            "llm_confidence":          conf,
+            "llm_threat_category":     parsed.get("threat_category", "Unknown"),
+            "llm_severity_justification": parsed.get("severity_justification", ""),
         }
+
     except Exception as exc:
-        print(f"  [LLM] JSON parse failed: {exc} — Raw: {raw[:300]}")
-        return {
-            "llm_narrative":          raw[:500] if raw else "Analysis unavailable.",
-            "llm_mitre_techniques":   "[]",
-            "llm_recommended_action": "Manual review required.",
-            "llm_confidence":         "MEDIUM",
-            "llm_threat_category":    "Unknown",
-        }
+        print(f"  [LLM] Parse failed: {exc}")
+        print(f"  [LLM] Raw: {raw[:300]}")
+        return _fallback(row)
 
 
 def _fallback(row: pd.Series) -> dict:
     return {
-        "llm_narrative":          f"AI analysis unavailable. Review the {row.get('risk_level', 'flagged')} risk indicators manually.",
-        "llm_mitre_techniques":   "[]",
-        "llm_recommended_action": "Review user activity logs and escalate if suspicious behaviour is confirmed.",
-        "llm_confidence":         row.get("risk_level", "MEDIUM"),
-        "llm_threat_category":    "Unknown",
+        "llm_narrative":              f"AI analysis unavailable. Review {row.get('risk_level', 'flagged')} risk indicators manually.",
+        "llm_mitre_techniques":       "[]",
+        "llm_attack_chain":           "",
+        "llm_recommended_action":     "Review user activity logs and escalate if suspicious behaviour is confirmed.",
+        "llm_ioc_indicators":         "",
+        "llm_confidence":             row.get("risk_level", "MEDIUM"),
+        "llm_threat_category":        "Unknown",
+        "llm_severity_justification": "",
     }
 
 
 def _add_fallback_columns(alerts: pd.DataFrame, reason: str) -> pd.DataFrame:
     out = alerts.copy()
-    out["llm_narrative"]          = reason
-    out["llm_mitre_techniques"]   = "[]"
-    out["llm_recommended_action"] = "Set GOOGLE_API_KEY environment variable to enable AI analysis."
-    out["llm_confidence"]         = alerts["risk_level"]
-    out["llm_threat_category"]    = "Unknown"
+    out["llm_narrative"]              = reason
+    out["llm_mitre_techniques"]       = "[]"
+    out["llm_attack_chain"]           = ""
+    out["llm_recommended_action"]     = "Set GROQ_API_KEY to enable AI analysis."
+    out["llm_ioc_indicators"]         = ""
+    out["llm_confidence"]             = alerts["risk_level"]
+    out["llm_threat_category"]        = "Unknown"
+    out["llm_severity_justification"] = ""
     return out
