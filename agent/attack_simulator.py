@@ -148,7 +148,7 @@ def attack_activity(server_url):
     # 4. Credential dumping tools (suspicious processes)
     print("  [3/6] Credential dumping tools")
     for proc in ["mimikatz.exe", "procdump.exe", "gsecdump.exe",
-                 "reg.exe", "powershell.exe", "rundll32.exe"]:
+                 "lazagne.exe", "pwdump7.exe", "secretsdump.exe"]:
         events.append(aev(4688, proc, 25))
 
     # 5. Scheduled task persistence

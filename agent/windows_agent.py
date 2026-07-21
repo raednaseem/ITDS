@@ -1,13 +1,14 @@
 """
 agent/windows_agent.py
 ───────────────────────
-ITDS Windows Endpoint Agent.
+ITDS Windows Endpoint Agent — XML parsing version.
+
+Uses the modern EvtQuery + EvtRender API to read Windows Event Log
+and Sysmon events as XML. This is reliable across all Sysmon versions
+(the older StringInserts method returned empty fields on some versions).
 
 HOW TO RUN (Administrator PowerShell on Windows 10):
   set PYTHONIOENCODING=utf-8
-  python agent\windows_agent.py --server http://192.168.1.38:5000
-
-  Fresh start (clears bookmark):
   python agent\windows_agent.py --server http://192.168.1.38:5000 --fresh
 """
 
@@ -20,6 +21,7 @@ import sys
 import time
 import urllib.request
 import urllib.error
+import xml.etree.ElementTree as ET
 from datetime import datetime
 
 logging.basicConfig(
@@ -33,126 +35,42 @@ logging.basicConfig(
 )
 logger = logging.getLogger("agent")
 
-SECURITY_EVENT_IDS = {
-    4624: "Successful Logon",
-    4625: "Failed Logon",
-    4634: "Logoff",
-    4648: "Logon with Explicit Credentials",
-    4688: "Process Created",
-    4689: "Process Terminated",
-    4698: "Scheduled Task Created",
-    4720: "User Account Created",
-    4732: "User Added to Security Group",
-    7045: "New Service Installed",
-}
-
-SYSMON_EVENT_IDS = {
-    1:  "Process Create",
-    3:  "Network Connect",
-    5:  "Process Terminate",
-    11: "File Create",
-}
-
+NS = {"e": "http://schemas.microsoft.com/win/2004/08/events/event"}
 SYSTEM_ACCOUNTS = {"system", "local service", "network service", ""}
-BOOKMARK_FILE   = "agent_bookmark.pkl"
+BOOKMARK_FILE = "agent_bookmark.pkl"
+
+# Security Event IDs to monitor
+SECURITY_EVENT_IDS = {4624, 4625, 4634, 4648, 4688, 4689, 4698, 4720, 4732, 7045}
+# Sysmon Event IDs to monitor
+SYSMON_EVENT_IDS = {1, 3, 5, 11}
+
+# Suspicious process names (for logging/awareness — detection is server-side)
+SUSPICIOUS = {
+    "mimikatz.exe", "procdump.exe", "gsecdump.exe", "psexec.exe",
+    "reg.exe", "powershell.exe", "cmd.exe", "rundll32.exe",
+    "schtasks.exe", "net.exe", "whoami.exe", "systeminfo.exe",
+}
 
 
-def load_bookmark() -> dict:
+def load_bookmark():
     if os.path.exists(BOOKMARK_FILE):
         with open(BOOKMARK_FILE, "rb") as f:
             return pickle.load(f)
-    return {"Security": 0, "Sysmon": 0}
+    return {"security_rec": 0, "sysmon_rec": 0}
 
 
-def save_bookmark(bookmark: dict) -> None:
+def save_bookmark(bookmark):
     with open(BOOKMARK_FILE, "wb") as f:
         pickle.dump(bookmark, f)
 
 
-def clear_bookmark() -> None:
+def clear_bookmark():
     if os.path.exists(BOOKMARK_FILE):
         os.remove(BOOKMARK_FILE)
-        logger.info("Bookmark cleared — will re-read all recent events.")
+        logger.info("Bookmark cleared — will re-read recent events.")
 
 
-def collect_events(bookmark: dict) -> tuple:
-    if sys.platform != "win32":
-        logger.error("Agent must run on Windows.")
-        return [], bookmark
-
-    try:
-        import win32evtlog
-    except ImportError:
-        logger.error("pywin32 not installed. Run: pip install pywin32")
-        return [], bookmark
-
-    events        = []
-    new_bookmark  = bookmark.copy()
-
-    # ── Security Log ──────────────────────────────────────────
-    try:
-        handle = win32evtlog.OpenEventLog(None, "Security")
-        flags  = (
-            win32evtlog.EVENTLOG_FORWARDS_READ |
-            win32evtlog.EVENTLOG_SEQUENTIAL_READ
-        )
-        last_record   = bookmark.get("Security", 0)
-        latest_record = last_record
-
-        while True:
-            batch = win32evtlog.ReadEventLog(handle, flags, 0)
-            if not batch:
-                break
-            for ev in batch:
-                if ev.RecordNumber <= last_record:
-                    continue
-                if ev.EventID in SECURITY_EVENT_IDS:
-                    evt = _format_security_event(ev)
-                    if evt:
-                        events.append(evt)
-                if ev.RecordNumber > latest_record:
-                    latest_record = ev.RecordNumber
-
-        new_bookmark["Security"] = latest_record
-        win32evtlog.CloseEventLog(handle)
-    except Exception as e:
-        logger.warning(f"Security log error: {e}")
-
-    # ── Sysmon Log ────────────────────────────────────────────
-    try:
-        handle = win32evtlog.OpenEventLog(
-            None, "Microsoft-Windows-Sysmon/Operational"
-        )
-        flags  = (
-            win32evtlog.EVENTLOG_FORWARDS_READ |
-            win32evtlog.EVENTLOG_SEQUENTIAL_READ
-        )
-        last_record   = bookmark.get("Sysmon", 0)
-        latest_record = last_record
-
-        while True:
-            batch = win32evtlog.ReadEventLog(handle, flags, 0)
-            if not batch:
-                break
-            for ev in batch:
-                if ev.RecordNumber <= last_record:
-                    continue
-                if ev.EventID in SYSMON_EVENT_IDS:
-                    evt = _format_sysmon_event(ev)
-                    if evt:
-                        events.append(evt)
-                if ev.RecordNumber > latest_record:
-                    latest_record = ev.RecordNumber
-
-        new_bookmark["Sysmon"] = latest_record
-        win32evtlog.CloseEventLog(handle)
-    except Exception as e:
-        logger.warning(f"Sysmon log error: {e}")
-
-    return events, new_bookmark
-
-
-def _clean_username(raw: str) -> str:
+def _clean_username(raw):
     if not raw:
         return ""
     raw = raw.strip()
@@ -167,72 +85,148 @@ def _clean_username(raw: str) -> str:
     return raw
 
 
-def _format_security_event(ev) -> dict | None:
-    inserts  = ev.StringInserts or []
-    username = ""
-    process  = ""
-
-    if ev.EventID in (4624, 4625, 4634, 4648):
-        raw = inserts[5] if len(inserts) > 5 else ""
-        username = _clean_username(raw)
-        if not username:
-            raw = inserts[1] if len(inserts) > 1 else ""
-            username = _clean_username(raw)
-    elif ev.EventID == 4688:
-        raw = inserts[1] if len(inserts) > 1 else ""
-        username = _clean_username(raw)
-        process  = inserts[5] if len(inserts) > 5 else ""
-    elif ev.EventID in (4698, 4720, 4732):
-        raw = inserts[1] if len(inserts) > 1 else ""
-        username = _clean_username(raw)
-
-    if not username:
-        return None
-
-    return {
-        "timestamp": datetime.fromtimestamp(ev.TimeGenerated.timestamp()).isoformat(),
-        "event_id":  ev.EventID,
-        "username":  username,
-        "computer":  ev.ComputerName,
-        "process":   process.strip(),
-        "source":    "Security",
-        "message":   "",
-    }
+def _parse_xml(xml_string):
+    """Extract fields from event XML."""
+    fields = {}
+    try:
+        root = ET.fromstring(xml_string)
+        ed = root.find("e:EventData", NS)
+        if ed is not None:
+            for data in ed.findall("e:Data", NS):
+                fields[data.get("Name")] = data.text or ""
+        sys_el = root.find("e:System", NS)
+        if sys_el is not None:
+            eid = sys_el.find("e:EventID", NS)
+            fields["_EventID"] = eid.text if eid is not None else ""
+            tc = sys_el.find("e:TimeCreated", NS)
+            if tc is not None:
+                fields["_Time"] = tc.get("SystemTime", "")
+            comp = sys_el.find("e:Computer", NS)
+            fields["_Computer"] = comp.text if comp is not None else ""
+    except Exception:
+        pass
+    return fields
 
 
-def _format_sysmon_event(ev) -> dict | None:
-    inserts  = ev.StringInserts or []
-    username = ""
-    process  = ""
+def _read_log_xml(channel, event_ids, max_events=200):
+    """Read a Windows log channel using EvtQuery + EvtRender (XML)."""
+    import win32evtlog
 
-    if ev.EventID == 1:
-        process  = inserts[4]  if len(inserts) > 4  else ""
-        raw_user = inserts[12] if len(inserts) > 12 else ""
-        username = _clean_username(raw_user)
+    events_out = []
+    try:
+        query = win32evtlog.EvtQuery(
+            channel, win32evtlog.EvtQueryReverseDirection
+        )
+        fetched = 0
+        while fetched < max_events:
+            handles = win32evtlog.EvtNext(query, 20)
+            if not handles:
+                break
+            for h in handles:
+                xml_str = win32evtlog.EvtRender(h, win32evtlog.EvtRenderEventXml)
+                fields  = _parse_xml(xml_str)
+                eid     = fields.get("_EventID", "")
+                if eid and int(eid) in event_ids:
+                    events_out.append(fields)
+                fetched += 1
+                if fetched >= max_events:
+                    break
+    except Exception as e:
+        logger.warning(f"{channel} read error: {e}")
+
+    return events_out
+
+
+def collect_events(bookmark):
+    if sys.platform != "win32":
+        logger.error("Agent must run on Windows.")
+        return [], bookmark
+
+    try:
+        import win32evtlog  # noqa
+    except ImportError:
+        logger.error("pywin32 not installed. Run: pip install pywin32")
+        return [], bookmark
+
+    events = []
+    new_bookmark = bookmark.copy()
+
+    # ── Sysmon (process creation etc.) ───────────────────────
+    sysmon_events = _read_log_xml(
+        "Microsoft-Windows-Sysmon/Operational", SYSMON_EVENT_IDS
+    )
+    last_sysmon = bookmark.get("sysmon_time", "")
+    newest_sysmon = last_sysmon
+
+    for f in sysmon_events:
+        etime = f.get("_Time", "")
+        if last_sysmon and etime <= last_sysmon:
+            continue
+        if etime > newest_sysmon:
+            newest_sysmon = etime
+
+        eid = int(f.get("_EventID", "0"))
+        if eid == 1:  # Process Create
+            image    = f.get("Image", "")
+            process  = image.split("\\")[-1] if "\\" in image else image
+            username = _clean_username(f.get("User", ""))
+            if username:
+                events.append(_make_event(
+                    etime, 4688, username, f.get("_Computer", ""), process, "Sysmon"
+                ))
+
+    new_bookmark["sysmon_time"] = newest_sysmon
+
+    # ── Security log ─────────────────────────────────────────
+    sec_events = _read_log_xml("Security", SECURITY_EVENT_IDS)
+    last_sec   = bookmark.get("security_time", "")
+    newest_sec = last_sec
+
+    for f in sec_events:
+        etime = f.get("_Time", "")
+        if last_sec and etime <= last_sec:
+            continue
+        if etime > newest_sec:
+            newest_sec = etime
+
+        eid = int(f.get("_EventID", "0"))
+        # Try common username field names
+        username = ""
+        for key in ("TargetUserName", "SubjectUserName"):
+            username = _clean_username(f.get(key, ""))
+            if username:
+                break
+        process = f.get("NewProcessName", "") or f.get("ProcessName", "")
         if "\\" in process:
             process = process.split("\\")[-1]
-    elif ev.EventID == 3:
-        raw_user = inserts[12] if len(inserts) > 12 else ""
-        username = _clean_username(raw_user)
 
-    if not username:
-        return None
+        if username:
+            events.append(_make_event(
+                etime, eid, username, f.get("_Computer", ""), process, "Security"
+            ))
 
+    new_bookmark["security_time"] = newest_sec
+
+    return events, new_bookmark
+
+
+def _make_event(time_str, event_id, username, computer, process, source):
+    # Convert ISO time (with Z) to plain ISO
+    ts = time_str.replace("Z", "").split(".")[0] if time_str else datetime.now().isoformat()
     return {
-        "timestamp": datetime.fromtimestamp(ev.TimeGenerated.timestamp()).isoformat(),
-        "event_id":  ev.EventID,
+        "timestamp": ts,
+        "event_id":  event_id,
         "username":  username,
-        "computer":  ev.ComputerName,
+        "computer":  computer or "DESKTOP-6SSLK6R",
         "process":   process,
-        "source":    "Sysmon",
+        "source":    source,
         "message":   "",
     }
 
 
-def send_events(events: list, server_url: str) -> bool:
+def send_events(events, server_url):
     if not events:
         return True
-
     payload = json.dumps({
         "events":     events,
         "agent_host": os.environ.get("COMPUTERNAME", "unknown"),
@@ -245,7 +239,6 @@ def send_events(events: list, server_url: str) -> bool:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             if resp.status == 200:
@@ -261,16 +254,15 @@ def send_events(events: list, server_url: str) -> bool:
         return False
 
 
-def run(server_url: str, interval: int, fresh: bool) -> None:
+def run(server_url, interval, fresh):
     print()
     print("  ╔══════════════════════════════════════════════╗")
-    print("  ║   ITDS Windows Endpoint Agent v1.0          ║")
+    print("  ║   ITDS Windows Endpoint Agent v2.0 (XML)    ║")
     print("  ╚══════════════════════════════════════════════╝")
     print()
     logger.info(f"Server:   {server_url}")
     logger.info(f"Interval: {interval}s")
 
-    # Fresh start — clear bookmark so all recent events are sent
     if fresh:
         clear_bookmark()
 
@@ -279,44 +271,33 @@ def run(server_url: str, interval: int, fresh: bool) -> None:
 
     while True:
         try:
-            events, new_bookmark = collect_events(bookmark)
-
+            events, bookmark = collect_events(bookmark)
             if events:
                 logger.info(f"Collected {len(events)} new events")
-                success = send_events(events, server_url)
-                if success:
-                    bookmark = new_bookmark
+                # Show a sample of what's being sent
+                users = set(e["username"] for e in events)
+                logger.info(f"  Users: {', '.join(sorted(users))}")
+                if send_events(events, server_url):
                     save_bookmark(bookmark)
-                else:
-                    logger.warning("Send failed — will retry next poll")
             else:
-                bookmark = new_bookmark
-                save_bookmark(bookmark)
                 logger.info("No new events.")
-
+                save_bookmark(bookmark)
             time.sleep(interval)
-
         except KeyboardInterrupt:
             logger.info("Agent stopped.")
             break
         except Exception as e:
             logger.error(f"Error: {e}")
+            import traceback
+            traceback.print_exc()
             time.sleep(interval)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="ITDS Windows Endpoint Agent")
-    parser.add_argument(
-        "--server", default="http://192.168.1.38:5000",
-        help="ITDS server URL"
-    )
-    parser.add_argument(
-        "--interval", type=int, default=15,
-        help="Poll interval in seconds (default: 15)"
-    )
-    parser.add_argument(
-        "--fresh", action="store_true",
-        help="Clear bookmark and re-send all recent events"
-    )
+    parser = argparse.ArgumentParser(description="ITDS Windows Endpoint Agent v2.0")
+    parser.add_argument("--server", default="http://192.168.1.38:5000")
+    parser.add_argument("--interval", type=int, default=15)
+    parser.add_argument("--fresh", action="store_true",
+                        help="Clear bookmark and re-read recent events")
     args = parser.parse_args()
     run(args.server, args.interval, args.fresh)

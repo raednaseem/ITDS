@@ -482,7 +482,7 @@
     const fl=(val,d,w)=>{const v=parseFloat(val)||0;return v>=d?'danger':v>=w?'warn':''};
     document.getElementById('modal-body').innerHTML=`
       ${a.llm_narrative?`<div class="llm-panel">
-        <div class="llm-panel-title">AI Analysis <span class="ai-tag">GEMINI</span></div>
+        <div class="llm-panel-title">AI Analysis <span class="ai-tag">GROQ</span></div>
         <div class="llm-narrative">${a.llm_narrative}</div>
         <div class="llm-grid">
           <div class="llm-field"><label>Threat Category</label><p>${a.llm_threat_category||'—'}</p></div>
