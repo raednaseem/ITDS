@@ -345,7 +345,7 @@
       const suspClass = (day.suspicious_process_count||0) > 0 ? 'danger' : '';
       const offClass  = offPct > 50 ? 'danger' : offPct > 20 ? 'warn' : '';
 
-      return `<div class="day-card ${riskClass}">
+      return `<div class="day-card ${riskClass}" onclick="showDayActivity('${day.username||document.getElementById('timeline-user').value}','${day.window}')" style="cursor:pointer">
         <div class="day-date">${day.window}</div>
         ${riskBadge}
         <div class="day-stats">
@@ -356,7 +356,7 @@
           <div class="day-stat"><label>Off-Hours</label><span class="${offClass}">${offPct}%</span></div>
           <div class="day-stat"><label>Tasks Created</label><span class="${(day.scheduled_tasks_created||0)>0?'warn':''}">${day.scheduled_tasks_created||0}</span></div>
         </div>
-        ${isAttack ? '<div class="day-processes" style="color:var(--high)">⚠ Anomalous behaviour detected</div>' : '<div class="day-processes">Normal activity pattern</div>'}
+        ${isAttack ? '<div class="day-processes" style="color:var(--high)">⚠ Anomalous — click to investigate</div>' : '<div class="day-processes">Normal activity — click to view</div>'}
       </div>`;
     }).join('');
 
@@ -504,6 +504,75 @@
         <div class="feature-item ${fl(a.unique_computers,4,2)}"><label>Computers Accessed</label><span>${a.unique_computers??'—'}</span></div>
         <div class="feature-item ${fl(a.scheduled_tasks_created,2,1)}"><label>Scheduled Tasks</label><span>${a.scheduled_tasks_created??'—'}</span></div>
       </div>`;
+    document.getElementById('modal').classList.add('open');
+  }
+
+  async function showDayActivity(username, date) {
+    const data = await api(`/api/user_activity/${username}/${date}`);
+
+    document.getElementById('modal-user').textContent = `👤 ${username}`;
+    document.getElementById('modal-meta').textContent =
+      `${date} · ${data.total_events||0} events · ${data.logins||0} logins · ${data.failed||0} failed`;
+
+    let procRows = '';
+    if (data.processes && data.processes.length) {
+      procRows = data.processes.map(p => {
+        const isSusp = ['mimikatz.exe','procdump.exe','gsecdump.exe','lazagne.exe',
+                        'pwdump7.exe','secretsdump.exe','psexec.exe','nmap.exe']
+                        .includes(p.name.toLowerCase());
+        return `<tr>
+          <td style="font-family:var(--font-mono);font-size:12px;color:${isSusp?'var(--high)':'var(--text)'}">${p.name}${isSusp?' ⚠':''}</td>
+          <td style="font-family:var(--font-mono);font-size:12px;text-align:right;color:var(--muted)">${p.count}×</td>
+        </tr>`;
+      }).join('');
+    } else {
+      procRows = '<tr><td colspan="2" style="color:var(--muted);padding:12px">No process data recorded for this day.</td></tr>';
+    }
+
+    let eventRows = '';
+    if (data.events && data.events.length) {
+      eventRows = data.events.map(e => `<tr>
+        <td style="font-family:var(--font-mono);font-size:11px;color:var(--muted)">${e.time}</td>
+        <td style="font-size:11px"><span class="category-pill">${e.type}</span></td>
+        <td style="font-family:var(--font-mono);font-size:11px;color:var(--text)">${e.process}</td>
+      </tr>`).join('');
+    }
+
+    document.getElementById('modal-body').innerHTML = `
+      <div class="llm-panel">
+        <div class="llm-panel-title">Activity Summary</div>
+        <div class="feature-grid" style="margin-bottom:0">
+          <div class="feature-item"><label>Total Events</label><span>${data.total_events||0}</span></div>
+          <div class="feature-item"><label>Logins</label><span>${data.logins||0}</span></div>
+          <div class="feature-item ${(data.failed||0)>5?'danger':''}"><label>Failed Logins</label><span>${data.failed||0}</span></div>
+        </div>
+      </div>
+
+      <p class="section-label" style="margin:20px 0 12px">Processes Executed (${data.processes?data.processes.length:0} unique)</p>
+      <div style="max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:6px">
+        <table style="width:100%">
+          <thead><tr>
+            <th style="text-align:left">Process Name</th>
+            <th style="text-align:right">Count</th>
+          </tr></thead>
+          <tbody>${procRows}</tbody>
+        </table>
+      </div>
+
+      ${eventRows ? `
+      <p class="section-label" style="margin:20px 0 12px">Event Timeline</p>
+      <div style="max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:6px">
+        <table style="width:100%">
+          <thead><tr>
+            <th style="text-align:left">Time</th>
+            <th style="text-align:left">Type</th>
+            <th style="text-align:left">Process</th>
+          </tr></thead>
+          <tbody>${eventRows}</tbody>
+        </table>
+      </div>` : ''}
+    `;
+
     document.getElementById('modal').classList.add('open');
   }
 

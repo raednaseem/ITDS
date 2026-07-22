@@ -138,9 +138,16 @@ def _compute_row(username: str, window, grp: pd.DataFrame) -> dict:
     unique_computers = grp["computer"].nunique()
 
     # Process features
+    # NOTE: Real Windows generates many background/system processes when
+    # apps launch (RuntimeBroker, dllhost, etc.). To avoid false positives
+    # from these normal bursts, raw process volume is capped — the model
+    # should react to WHICH processes ran (suspicious tools), not just how
+    # many. This was a key tuning decision following live-testing false
+    # positives where normal browsing spawned 80+ background processes.
     proc_names   = procs["process"].str.lower().fillna("")
-    proc_count   = len(procs)
-    unique_procs = proc_names.nunique()
+    raw_count    = len(procs)
+    proc_count   = min(raw_count, 30)          # cap to reduce volume sensitivity
+    unique_procs = min(proc_names.nunique(), 20)
     susp_count   = int(proc_names.isin(SUSPICIOUS_PROCESSES).sum())
 
     # Temporal features

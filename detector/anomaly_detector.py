@@ -139,7 +139,11 @@ class InsiderThreatDetector:
         out = features.copy()
         out["anomaly_score"] = scores.round(5)
         out["is_anomaly"]    = (predictions == -1)
-        out["risk_level"]    = out["anomaly_score"].apply(_score_to_risk)
+        # Apply risk level per-row so we can override to LOW when there
+        # are no genuine threat indicators (avoids false positives from
+        # sparse live-agent captures that differ structurally from the
+        # baseline but contain nothing actually suspicious).
+        out["risk_level"]    = out.apply(_row_to_risk, axis=1)
 
         n_anomalies = out["is_anomaly"].sum()
         logger.info(
@@ -200,6 +204,43 @@ def _score_to_risk(score: float) -> str:
     if score <= config.RISK_MEDIUM_THRESHOLD:
         return "MEDIUM"
     return "LOW"
+
+
+def _has_threat_indicators(row: pd.Series) -> bool:
+    """
+    Return True if the row contains at least one genuine threat signal.
+
+    The Isolation Forest can flag a day as anomalous purely because it is
+    structurally different from the baseline (e.g. a sparse live-agent
+    capture with no login event). To avoid these false positives, a day is
+    only allowed to escalate to HIGH/MEDIUM if it also shows at least one
+    real indicator of compromise. This mirrors how a human analyst reasons:
+    "unusual" alone is not "threatening" — there must be something concrete.
+    """
+    return (
+        row.get("suspicious_process_count", 0) > 0 or
+        row.get("failed_login_count", 0) > 5      or
+        row.get("off_hours_ratio", 0) > 0.50      or
+        row.get("scheduled_tasks_created", 0) > 0 or
+        row.get("services_installed", 0) > 0      or
+        row.get("unique_computers", 0) > 3
+    )
+
+
+def _row_to_risk(row: pd.Series) -> str:
+    """
+    Map a scored row to a risk level, applying a threat-indicator safety
+    check. A day with a low anomaly score but NO genuine threat indicators
+    is capped at LOW, regardless of statistical deviation from baseline.
+    """
+    base_risk = _score_to_risk(row.get("anomaly_score", 0))
+
+    # If the model flagged it but there are no real threat indicators,
+    # cap at LOW — it is statistically unusual but not threatening.
+    if base_risk in ("HIGH", "MEDIUM") and not _has_threat_indicators(row):
+        return "LOW"
+
+    return base_risk
 
 
 def _explain(row: pd.Series) -> str:
