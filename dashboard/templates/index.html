@@ -31,6 +31,9 @@
     /* Tabs */
     .tabs{position:relative;z-index:1;display:flex;gap:4px;padding:0 32px;border-bottom:1px solid var(--border);background:rgba(6,11,18,0.8)}
     .tab{font-family:var(--font-mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);padding:14px 20px;cursor:pointer;border-bottom:2px solid transparent;transition:all 0.2s}
+    .tab-badge{display:none;margin-left:7px;min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--high);color:#fff;font-family:var(--font-mono);font-size:10px;font-weight:700;line-height:17px;text-align:center;letter-spacing:0;vertical-align:middle}
+    .tab-badge.show{display:inline-block;animation:badgePulse 2s ease-in-out infinite}
+    @keyframes badgePulse{0%,100%{box-shadow:0 0 0 0 rgba(255,77,109,0.5)}50%{box-shadow:0 0 0 5px rgba(255,77,109,0)}}
     .tab:hover{color:var(--text)}
     .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
     .tab-content{display:none}
@@ -163,7 +166,7 @@
 <div class="tabs">
   <div class="tab active" onclick="switchTab('overview')">Overview</div>
   <div class="tab" onclick="switchTab('timeline')">User Timeline</div>
-  <div class="tab" onclick="switchTab('alerts')">Alerts</div>
+  <div class="tab" onclick="switchTab('alerts')">Alerts<span class="tab-badge" id="alert-badge"></span></div>
 </div>
 
 <main>
@@ -447,6 +450,13 @@
     const alerts=await api('/api/alerts');
     const wrap=document.getElementById('alerts-table-wrap');
     document.getElementById('alert-count').textContent=`${alerts.length} alert(s)`;
+    // Badge the Alerts tab so an analyst sees pending alerts without
+    // opening the tab. Counts HIGH + MEDIUM (i.e. everything actionable).
+    const badge=document.getElementById('alert-badge');
+    if(badge){
+      if(alerts.length){badge.textContent=alerts.length;badge.classList.add('show')}
+      else{badge.textContent='';badge.classList.remove('show')}
+    }
     if(!alerts.length){wrap.innerHTML='<div class="empty-state">No alerts detected.</div>';return}
     const rows=alerts.map((a,i)=>{
       const sc=parseFloat(a.anomaly_score||0);
@@ -551,45 +561,7 @@
       }).join('');
     }
 
-    // AI analysis panel — shown when this day produced an alert
-    let aiPanel = '';
-    if (data.alert) {
-      const a = data.alert;
-      let mitreItems = '';
-      try {
-        const t = JSON.parse(a.mitre || '[]');
-        mitreItems = t.map(x => {
-          const tactic = x.tactic ? `<span class="mitre-tactic">${x.tactic}</span>` : '';
-          const desc   = x.description ? `<div class="mitre-desc">${x.description}</div>` : '';
-          const rel    = x.relevance ? `<div class="mitre-relevance">${x.relevance}</div>` : '';
-          const url    = x.url ? `<a class="mitre-url" href="${x.url}" target="_blank">View on MITRE ATT&CK: ${x.url}</a>` : '';
-          return `<div class="mitre-item">
-            <div class="mitre-id">${x.id} ${tactic}</div>
-            <div class="mitre-name">${x.name}</div>
-            ${desc}${rel}${url}
-          </div>`;
-        }).join('');
-      } catch(e) {}
-
-      aiPanel = `
-      <div class="llm-panel" style="margin-bottom:20px">
-        <div class="llm-panel-title">AI Analysis <span class="ai-tag">GROQ</span></div>
-        <p style="font-size:13px;line-height:1.7;margin-bottom:14px">${a.narrative || '—'}</p>
-        <div class="feature-grid" style="margin-bottom:14px">
-          <div class="feature-item"><label>Risk</label><span>${a.risk_level || '—'}</span></div>
-          <div class="feature-item"><label>Score</label><span>${(a.anomaly_score||0).toFixed(4)}</span></div>
-          <div class="feature-item"><label>Category</label><span>${a.category || '—'}</span></div>
-          <div class="feature-item"><label>Confidence</label><span>${a.confidence || '—'}</span></div>
-        </div>
-        ${a.reason ? `<div style="font-size:11px;color:var(--muted);margin-bottom:12px">Trigger: ${a.reason}</div>` : ''}
-        ${mitreItems ? `<p class="section-label" style="margin:16px 0 10px">MITRE ATT&CK Techniques</p><div class="mitre-list">${mitreItems}</div>` : ''}
-        ${a.attack_chain ? `<div class="attack-chain-box" style="margin-top:14px"><label style="font-family:var(--font-mono);font-size:10px;color:var(--medium);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">Attack Chain</label><p>${a.attack_chain}</p></div>` : ''}
-        ${a.ioc ? `<div class="ioc-box"><label style="font-family:var(--font-mono);font-size:10px;color:var(--high);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">Indicators of Compromise</label><p>${a.ioc}</p></div>` : ''}
-        ${a.action ? `<div class="action-box"><label style="font-family:var(--font-mono);font-size:10px;color:var(--medium);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">Recommended Action</label><p>${a.action}</p></div>` : ''}
-      </div>`;
-    }
-
-    document.getElementById('modal-body').innerHTML = aiPanel + `
+    document.getElementById('modal-body').innerHTML = `
       <div class="llm-panel">
         <div class="llm-panel-title">Activity Summary</div>
         <div class="feature-grid" style="margin-bottom:0">
