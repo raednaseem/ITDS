@@ -250,7 +250,32 @@ def user_activity(username: str, date: str):
             "type":    ev_type,
             "process": row["process"] or "—",
             "computer": row.get("computer", ""),
+            # Command line is the evidence: adversary tools often appear
+            # here (cmd.exe /c gsecdump.exe) while the Image looks benign.
+            "command_line": (row.get("command_line", "") or "")[:300],
         })
+
+    # Attach the LLM analysis for this day, if an alert exists
+    alert_info = None
+    if not _alerts.empty:
+        match = _alerts[
+            (_alerts["username"] == username) &
+            (_alerts["window"].astype(str) == date)
+        ]
+        if not match.empty:
+            a = match.iloc[0]
+            alert_info = {
+                "risk_level":     a.get("risk_level", ""),
+                "anomaly_score":  float(a.get("anomaly_score", 0)),
+                "narrative":      a.get("llm_narrative", ""),
+                "mitre":          a.get("llm_mitre_techniques", "[]"),
+                "attack_chain":   a.get("llm_attack_chain", ""),
+                "ioc":            a.get("llm_ioc_indicators", ""),
+                "action":         a.get("llm_recommended_action", ""),
+                "category":       a.get("llm_threat_category", ""),
+                "confidence":     a.get("llm_confidence", ""),
+                "reason":         a.get("reason", ""),
+            }
 
     return jsonify({
         "processes": process_list,
@@ -258,6 +283,7 @@ def user_activity(username: str, date: str):
         "failed":    int((day_data["event_id"] == 4625).sum()),
         "total_events": len(day_data),
         "events":    events[:100],  # cap at 100 for display
+        "alert":     alert_info,
     })
 
 

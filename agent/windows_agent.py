@@ -174,10 +174,21 @@ def collect_events(bookmark):
         if eid == 1:  # Process Create
             image    = f.get("Image", "")
             process  = image.split("\\")[-1] if "\\" in image else image
+            cmdline  = f.get("CommandLine", "")
+            parent   = f.get("ParentImage", "")
+            parent   = parent.split("\\")[-1] if "\\" in parent else parent
+
+            # Attribute to User; fall back to ParentUser when the process
+            # runs as a service account but was launched by a real user
+            # (e.g. elevated adversary tooling spawned from a user shell).
             username = _clean_username(f.get("User", ""))
+            if not username:
+                username = _clean_username(f.get("ParentUser", ""))
+
             if username:
                 events.append(_make_event(
-                    etime, 4688, username, f.get("_Computer", ""), process, "Sysmon"
+                    etime, 4688, username, f.get("_Computer", ""), process,
+                    "Sysmon", cmdline=cmdline, parent=parent
                 ))
 
     new_bookmark["sysmon_time"] = newest_sysmon
@@ -215,7 +226,8 @@ def collect_events(bookmark):
     return events, new_bookmark
 
 
-def _make_event(time_str, event_id, username, computer, process, source):
+def _make_event(time_str, event_id, username, computer, process, source,
+                cmdline="", parent=""):
     # Sysmon records event times in UTC. Convert to local time so the
     # dashboard and off-hours detection use the correct wall-clock hour.
     # LOCAL_UTC_OFFSET_HOURS is set for the deployment timezone.
@@ -226,6 +238,8 @@ def _make_event(time_str, event_id, username, computer, process, source):
         "username":  username,
         "computer":  computer or "DESKTOP-6SSLK6R",
         "process":   process,
+        "command_line": cmdline,
+        "parent_process": parent,
         "source":    source,
         "message":   "",
     }

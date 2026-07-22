@@ -531,14 +531,65 @@
 
     let eventRows = '';
     if (data.events && data.events.length) {
-      eventRows = data.events.map(e => `<tr>
-        <td style="font-family:var(--font-mono);font-size:11px;color:var(--muted)">${e.time}</td>
-        <td style="font-size:11px"><span class="category-pill">${e.type}</span></td>
-        <td style="font-family:var(--font-mono);font-size:11px;color:var(--text)">${e.process}</td>
-      </tr>`).join('');
+      const SUSP = ['mimikatz','procdump','gsecdump','lazagne','pwdump7',
+                    'secretsdump','psexec','nmap','wce','fgdump','ntdsutil',
+                    'vssadmin','mshta','netcat'];
+      eventRows = data.events.map(e => {
+        const cl = e.command_line || '';
+        const hit = SUSP.some(t => cl.toLowerCase().includes(t));
+        const clCell = cl
+          ? `<div style="font-family:var(--font-mono);font-size:10px;color:${hit?'var(--high)':'var(--muted)'};word-break:break-all;margin-top:2px">${hit?'&#9888; ':''}${cl}</div>`
+          : '';
+        return `<tr>
+          <td style="font-family:var(--font-mono);font-size:11px;color:var(--muted);vertical-align:top">${e.time}</td>
+          <td style="font-size:11px;vertical-align:top"><span class="category-pill">${e.type}</span></td>
+          <td style="vertical-align:top">
+            <div style="font-family:var(--font-mono);font-size:11px;color:${hit?'var(--high)':'var(--text)'}">${e.process}</div>
+            ${clCell}
+          </td>
+        </tr>`;
+      }).join('');
     }
 
-    document.getElementById('modal-body').innerHTML = `
+    // AI analysis panel — shown when this day produced an alert
+    let aiPanel = '';
+    if (data.alert) {
+      const a = data.alert;
+      let mitreItems = '';
+      try {
+        const t = JSON.parse(a.mitre || '[]');
+        mitreItems = t.map(x => {
+          const tactic = x.tactic ? `<span class="mitre-tactic">${x.tactic}</span>` : '';
+          const desc   = x.description ? `<div class="mitre-desc">${x.description}</div>` : '';
+          const rel    = x.relevance ? `<div class="mitre-relevance">${x.relevance}</div>` : '';
+          const url    = x.url ? `<a class="mitre-url" href="${x.url}" target="_blank">View on MITRE ATT&CK: ${x.url}</a>` : '';
+          return `<div class="mitre-item">
+            <div class="mitre-id">${x.id} ${tactic}</div>
+            <div class="mitre-name">${x.name}</div>
+            ${desc}${rel}${url}
+          </div>`;
+        }).join('');
+      } catch(e) {}
+
+      aiPanel = `
+      <div class="llm-panel" style="margin-bottom:20px">
+        <div class="llm-panel-title">AI Analysis <span class="ai-tag">GROQ</span></div>
+        <p style="font-size:13px;line-height:1.7;margin-bottom:14px">${a.narrative || '—'}</p>
+        <div class="feature-grid" style="margin-bottom:14px">
+          <div class="feature-item"><label>Risk</label><span>${a.risk_level || '—'}</span></div>
+          <div class="feature-item"><label>Score</label><span>${(a.anomaly_score||0).toFixed(4)}</span></div>
+          <div class="feature-item"><label>Category</label><span>${a.category || '—'}</span></div>
+          <div class="feature-item"><label>Confidence</label><span>${a.confidence || '—'}</span></div>
+        </div>
+        ${a.reason ? `<div style="font-size:11px;color:var(--muted);margin-bottom:12px">Trigger: ${a.reason}</div>` : ''}
+        ${mitreItems ? `<p class="section-label" style="margin:16px 0 10px">MITRE ATT&CK Techniques</p><div class="mitre-list">${mitreItems}</div>` : ''}
+        ${a.attack_chain ? `<div class="attack-chain-box" style="margin-top:14px"><label style="font-family:var(--font-mono);font-size:10px;color:var(--medium);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">Attack Chain</label><p>${a.attack_chain}</p></div>` : ''}
+        ${a.ioc ? `<div class="ioc-box"><label style="font-family:var(--font-mono);font-size:10px;color:var(--high);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">Indicators of Compromise</label><p>${a.ioc}</p></div>` : ''}
+        ${a.action ? `<div class="action-box"><label style="font-family:var(--font-mono);font-size:10px;color:var(--medium);letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:6px">Recommended Action</label><p>${a.action}</p></div>` : ''}
+      </div>`;
+    }
+
+    document.getElementById('modal-body').innerHTML = aiPanel + `
       <div class="llm-panel">
         <div class="llm-panel-title">Activity Summary</div>
         <div class="feature-grid" style="margin-bottom:0">
@@ -566,7 +617,7 @@
           <thead><tr>
             <th style="text-align:left">Time</th>
             <th style="text-align:left">Type</th>
-            <th style="text-align:left">Process</th>
+            <th style="text-align:left">Process / Command Line</th>
           </tr></thead>
           <tbody>${eventRows}</tbody>
         </table>
