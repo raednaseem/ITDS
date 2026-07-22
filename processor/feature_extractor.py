@@ -148,7 +148,24 @@ def _compute_row(username: str, window, grp: pd.DataFrame) -> dict:
     raw_count    = len(procs)
     proc_count   = min(raw_count, 30)          # cap to reduce volume sensitivity
     unique_procs = min(proc_names.nunique(), 20)
-    susp_count   = int(proc_names.isin(SUSPICIOUS_PROCESSES).sum())
+
+    # Detect suspicious tools by BOTH process name and command line.
+    # Adversary emulation (e.g. Atomic Red Team) frequently invokes attack
+    # tools indirectly — "cmd.exe /c gsecdump.exe" — so the process Image is
+    # a benign LOLBin while the real tool name appears only in the command
+    # line. Scanning the command line as well ensures these are detected.
+    name_hits = proc_names.isin(SUSPICIOUS_PROCESSES)
+
+    if "command_line" in procs.columns:
+        cmd_lower = procs["command_line"].str.lower().fillna("")
+        cmd_hits = cmd_lower.apply(
+            lambda c: any(tool in c for tool in SUSPICIOUS_PROCESSES)
+        )
+        susp_mask = name_hits | cmd_hits
+    else:
+        susp_mask = name_hits
+
+    susp_count = int(susp_mask.sum())
 
     # Temporal features
     hours          = grp["timestamp"].dt.hour
