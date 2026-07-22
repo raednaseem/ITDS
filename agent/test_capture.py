@@ -1,11 +1,16 @@
 """
 agent/test_capture.py
 ──────────────────────
-Diagnostic using win32evtlog.EvtQuery + EvtRender to get event XML.
-This is the reliable way to read Sysmon when StringInserts is empty.
+Diagnostic — shows ALL user-related fields in Sysmon Event 1 so we can
+see which field holds the real user when Atomic Red Team runs an attack.
 
 Run as Administrator on Windows 10:
   python agent\test_capture.py
+
+Then in ANOTHER admin window run an Atomic test, e.g.:
+  Invoke-AtomicTest T1003 -TestNumbers 1
+
+Then run this script again and compare.
 """
 
 import sys
@@ -17,27 +22,10 @@ except ImportError:
     print("pywin32 not installed. Run: pip install pywin32")
     sys.exit(1)
 
-SYSTEM_ACCOUNTS = {"system", "local service", "network service", ""}
 NS = {"e": "http://schemas.microsoft.com/win/2004/08/events/event"}
 
 
-def clean_username(raw):
-    if not raw:
-        return ""
-    raw = raw.strip()
-    if raw.startswith("S-1-"):
-        return ""
-    if "\\" in raw:
-        raw = raw.split("\\")[-1]
-    if raw.lower() in SYSTEM_ACCOUNTS:
-        return ""
-    if raw.endswith("$"):
-        return ""
-    return raw
-
-
 def parse_xml(xml_string):
-    """Extract Data fields from event XML by Name attribute."""
     fields = {}
     try:
         root = ET.fromstring(xml_string)
@@ -49,81 +37,56 @@ def parse_xml(xml_string):
         if sys_el is not None:
             eid = sys_el.find("e:EventID", NS)
             fields["_EventID"] = eid.text if eid is not None else ""
-    except Exception as e:
+    except Exception:
         pass
     return fields
 
 
 print()
-print("=" * 60)
-print("  ITDS Agent Capture Diagnostic (EvtQuery + XML)")
-print("=" * 60)
+print("=" * 70)
+print("  SYSMON EVENT 1 — ALL USER FIELDS (last 20 process-create events)")
+print("=" * 70)
 print()
 
 try:
-    # Use the modern EvtQuery API
     query = win32evtlog.EvtQuery(
         "Microsoft-Windows-Sysmon/Operational",
         win32evtlog.EvtQueryReverseDirection
     )
 
     count = 0
-    sent = 0
-    filtered = 0
-
-    print("SYSMON PROCESS EVENTS (Event ID 1):")
-    print("-" * 60)
-
-    while count < 30:
-        events = win32evtlog.EvtNext(query, 10)
-        if not events:
+    while count < 20:
+        handles = win32evtlog.EvtNext(query, 10)
+        if not handles:
             break
-
-        for event in events:
-            xml_str = win32evtlog.EvtRender(
-                event, win32evtlog.EvtRenderEventXml
-            )
-            fields = parse_xml(xml_str)
-
-            if fields.get("_EventID") != "1":
+        for h in handles:
+            xml_str = win32evtlog.EvtRender(h, win32evtlog.EvtRenderEventXml)
+            f = parse_xml(xml_str)
+            if f.get("_EventID") != "1":
                 continue
-
             count += 1
-            image    = fields.get("Image", "")
-            raw_user = fields.get("User", "")
 
-            process = image.split("\\")[-1] if "\\" in image else image
-            clean   = clean_username(raw_user)
+            image  = f.get("Image", "")
+            proc   = image.split("\\")[-1] if "\\" in image else image
 
-            if clean:
-                sent += 1
-                status = f"-> SENT as '{clean}'"
-            else:
-                filtered += 1
-                status = f"-> FILTERED (raw: '{raw_user}')"
+            print(f"[{count}] {proc}")
+            print(f"      Image:           {image}")
+            print(f"      User:            {f.get('User','(none)')}")
+            print(f"      ParentUser:      {f.get('ParentUser','(none)')}")
+            print(f"      LogonId:         {f.get('LogonId','(none)')}")
+            print(f"      ParentImage:     {f.get('ParentImage','(none)')}")
+            print(f"      CommandLine:     {f.get('CommandLine','(none)')[:70]}")
+            print()
 
-            print(f"  {process:28} {status}")
-
-            if count >= 30:
+            if count >= 20:
                 break
 
-    print()
-    print(f"  SUMMARY: {sent} would be sent, {filtered} filtered")
-    print()
-    if sent > 0:
-        print("  SUCCESS — agent can capture user activity via XML parsing!")
-    else:
-        print("  All events were system processes (normal when idle).")
-        print("  Open some apps as Victim and run again.")
-
-except AttributeError:
-    print("  EvtQuery not available in this pywin32 version.")
-    print("  Trying alternative method ...")
-    # Fallback handled in main agent
 except Exception as e:
     print(f"  Error: {e}")
     import traceback
     traceback.print_exc()
 
-print()
-print("=" * 60)
+print("=" * 70)
+print("  Look for which field shows 'Victim' when Atomic tools run.")
+print("  Usually ParentUser or LogonId ties the attack back to Victim.")
+print("=" * 70)

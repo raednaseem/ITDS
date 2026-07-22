@@ -42,13 +42,16 @@ _alerts:    pd.DataFrame = pd.DataFrame()
 _features:  pd.DataFrame = pd.DataFrame()
 _scored:    pd.DataFrame = pd.DataFrame()
 _live_logs: pd.DataFrame = pd.DataFrame()
+_raw_logs:  pd.DataFrame = pd.DataFrame()
 
 
-def set_data(alerts, features, scored):
-    global _alerts, _features, _scored
+def set_data(alerts, features, scored, raw_logs=None):
+    global _alerts, _features, _scored, _raw_logs
     _alerts   = alerts
     _features = features
     _scored   = scored
+    if raw_logs is not None:
+        _raw_logs = raw_logs
 
 
 def run(host=None, port=None):
@@ -207,6 +210,55 @@ def user_timeline(username: str):
         user_data = user_data.merge(scored_user, on="window", how="left")
     user_data = user_data.sort_values("window")
     return jsonify(_safe_records(user_data))
+
+
+@app.route("/api/user_activity/<username>/<date>")
+def user_activity(username: str, date: str):
+    """
+    Return the actual raw events (processes, logins) for a specific
+    user on a specific day. Lets the dashboard show exactly what
+    the user did — useful for investigating an alert.
+    """
+    if _raw_logs.empty:
+        return jsonify({"processes": [], "logins": 0, "failed": 0, "events": []})
+
+    df = _raw_logs.copy()
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    df["date"] = df["timestamp"].dt.date.astype(str)
+
+    day_data = df[(df["username"] == username) & (df["date"] == date)]
+    if day_data.empty:
+        return jsonify({"processes": [], "logins": 0, "failed": 0, "events": []})
+
+    # Count process occurrences
+    procs = day_data[day_data["process"] != ""]["process"].value_counts()
+    process_list = [
+        {"name": name, "count": int(count)}
+        for name, count in procs.items()
+    ]
+
+    # Build timeline of events
+    events = []
+    for _, row in day_data.sort_values("timestamp").iterrows():
+        ev_type = {
+            4624: "Login", 4625: "Failed Login", 4634: "Logoff",
+            4688: "Process", 4698: "Scheduled Task", 7045: "Service Installed",
+            4648: "Remote Login",
+        }.get(row["event_id"], f"Event {row['event_id']}")
+        events.append({
+            "time":    row["timestamp"].strftime("%H:%M:%S"),
+            "type":    ev_type,
+            "process": row["process"] or "—",
+            "computer": row.get("computer", ""),
+        })
+
+    return jsonify({
+        "processes": process_list,
+        "logins":    int((day_data["event_id"] == 4624).sum()),
+        "failed":    int((day_data["event_id"] == 4625).sum()),
+        "total_events": len(day_data),
+        "events":    events[:100],  # cap at 100 for display
+    })
 
 
 @app.route("/api/user/<username>")

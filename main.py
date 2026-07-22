@@ -113,7 +113,7 @@ def _live_processor(baseline: pd.DataFrame, interval: int = 15) -> None:
                 combined, label="(baseline + live)"
             )
             if not scored.empty:
-                dashboard_app.set_data(alerts, features, scored)
+                dashboard_app.set_data(alerts, features, scored, raw_logs=combined)
                 logger.info("[Live] Dashboard updated.")
             last_count = current_count
         except Exception as e:
@@ -167,6 +167,7 @@ def mode_demo(args) -> None:
         alerts if not alerts.empty else pd.DataFrame(),
         features,
         scored,
+        raw_logs=baseline,
     )
 
     print()
@@ -217,7 +218,7 @@ def mode_simulate(args) -> None:
 
     print(f"\n  Dashboard → http://0.0.0.0:{args.port}")
     print("  Press Ctrl+C to stop.\n")
-    dashboard_app.set_data(alerts, features, scored)
+    dashboard_app.set_data(alerts, features, scored, raw_logs=logs)
     dashboard_app.run(port=args.port)
 
 

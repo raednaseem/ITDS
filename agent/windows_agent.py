@@ -22,7 +22,7 @@ import time
 import urllib.request
 import urllib.error
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,6 +38,11 @@ logger = logging.getLogger("agent")
 NS = {"e": "http://schemas.microsoft.com/win/2004/08/events/event"}
 SYSTEM_ACCOUNTS = {"system", "local service", "network service", ""}
 BOOKMARK_FILE = "agent_bookmark.pkl"
+
+# Sysmon records event times in UTC. Set this to your local timezone
+# offset so timestamps and off-hours detection use the correct hour.
+# Saudi Arabia = UTC+3. Change if deploying in another timezone.
+LOCAL_UTC_OFFSET_HOURS = 3
 
 # Security Event IDs to monitor
 SECURITY_EVENT_IDS = {4624, 4625, 4634, 4648, 4688, 4689, 4698, 4720, 4732, 7045}
@@ -211,8 +216,10 @@ def collect_events(bookmark):
 
 
 def _make_event(time_str, event_id, username, computer, process, source):
-    # Convert ISO time (with Z) to plain ISO
-    ts = time_str.replace("Z", "").split(".")[0] if time_str else datetime.now().isoformat()
+    # Sysmon records event times in UTC. Convert to local time so the
+    # dashboard and off-hours detection use the correct wall-clock hour.
+    # LOCAL_UTC_OFFSET_HOURS is set for the deployment timezone.
+    ts = _utc_to_local(time_str)
     return {
         "timestamp": ts,
         "event_id":  event_id,
@@ -222,6 +229,23 @@ def _make_event(time_str, event_id, username, computer, process, source):
         "source":    source,
         "message":   "",
     }
+
+
+def _utc_to_local(time_str):
+    """
+    Convert a UTC ISO timestamp from Sysmon (e.g. 2026-07-17T19:00:00.000Z)
+    to local time by applying LOCAL_UTC_OFFSET_HOURS. Windows event XML
+    always stores SystemTime in UTC.
+    """
+    if not time_str:
+        return datetime.now().isoformat()
+    try:
+        clean = time_str.replace("Z", "").split(".")[0]
+        dt = datetime.strptime(clean, "%Y-%m-%dT%H:%M:%S")
+        dt = dt + timedelta(hours=LOCAL_UTC_OFFSET_HOURS)
+        return dt.isoformat()
+    except Exception:
+        return time_str.replace("Z", "").split(".")[0]
 
 
 def send_events(events, server_url):
