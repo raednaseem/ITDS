@@ -30,6 +30,8 @@ import urllib.error
 
 import pandas as pd
 
+from detector import mitre_catalogue
+
 logger = logging.getLogger(__name__)
 
 GROQ_API_URL  = "https://api.groq.com/openai/v1/chat/completions"
@@ -143,6 +145,26 @@ def _build_prompt(row: pd.Series) -> str:
     processes = int(row.get("process_count", 0))
     score     = float(row.get("anomaly_score", 0))
 
+    # Verified technique metadata for indicators that actually fired.
+    # Supplied as grounded facts rather than relying on model recall.
+    candidates = mitre_catalogue.candidates_for(row)
+    if candidates:
+        candidate_block = "\n".join(
+            f"- id: {t['id']}\n"
+            f"  name: {t['name']}\n"
+            f"  tactic: {t['tactic']}\n"
+            f"  description: {t['description']}\n"
+            f"  url: {t['url']}\n"
+            f"  (candidate because indicator '{t['triggered_by']}' fired)"
+            for t in candidates
+        )
+    else:
+        candidate_block = (
+            "- (none — no known indicator fired; this alert reflects a "
+            "statistical deviation only. Return an EMPTY mitre_techniques "
+            "list and say so in the narrative.)"
+        )
+
     return f"""You are a senior SOC (Security Operations Centre) analyst and MITRE ATT&CK expert.
 Analyse this Windows endpoint insider threat alert and provide a detailed response.
 Respond ONLY with a valid JSON object. No markdown. No backticks. Start with {{ end with }}.
@@ -162,24 +184,35 @@ BEHAVIOURAL FEATURES:
 - Unique computers accessed:{computers}
 - Total processes launched: {processes}
 
-Provide a thorough MITRE ATT&CK analysis. For each technique include:
-- The exact technique ID (e.g. T1003.001)
-- The full technique name
-- The ATT&CK tactic it belongs to (e.g. Credential Access, Persistence, etc.)
-- A specific explanation of why this technique applies to THIS alert
-- The direct URL to the MITRE ATT&CK page
+CANDIDATE MITRE ATT&CK TECHNIQUES:
+The following techniques are candidates because the detection engine
+observed the corresponding indicator. This metadata is authoritative.
+
+{candidate_block}
+
+STRICT RULES FOR TECHNIQUE SELECTION:
+1. You may ONLY cite techniques from the candidate list above.
+   Do NOT introduce any technique not listed, however plausible.
+2. Copy the id, name, tactic and description EXACTLY as given.
+   Do not paraphrase or rename them.
+3. Include a technique ONLY if the evidence genuinely supports it.
+   Discarding a weak candidate is correct and expected.
+4. Do NOT infer credential theft, exfiltration or lateral movement from
+   process volume alone. High process counts are not evidence of an
+   attack technique.
+5. Write "relevance" yourself, citing the specific observed values.
 
 Required JSON format (return exactly this structure):
 {{
-  "narrative": "3-4 sentence plain-English explanation of what this behaviour pattern suggests, written for a non-technical manager. Mention specific suspicious indicators observed.",
+  "narrative": "3-4 sentence plain-English explanation of what this behaviour pattern suggests, written for a non-technical manager. Reference only indicators actually observed.",
   "mitre_techniques": [
     {{
-      "id": "T1003",
-      "name": "OS Credential Dumping",
-      "tactic": "Credential Access",
-      "description": "Adversaries attempt to dump credentials to obtain account login information. This technique is used to access other systems or resources.",
-      "relevance": "Specific explanation of why this technique applies to this exact alert based on the behavioural features above.",
-      "url": "https://attack.mitre.org/techniques/T1003/"
+      "id": "<copy exactly from candidates>",
+      "name": "<copy exactly from candidates>",
+      "tactic": "<copy exactly from candidates>",
+      "description": "<copy exactly from candidates>",
+      "relevance": "Your explanation of why this applies, citing observed values.",
+      "url": "<copy exactly from candidates>"
     }}
   ],
   "attack_chain": "Brief description of the likely attack chain — what the attacker likely did step by step based on the evidence.",
@@ -209,16 +242,34 @@ def _parse_response(raw: str, row: pd.Series) -> dict:
         if conf not in ("HIGH", "MEDIUM", "LOW"):
             conf = "MEDIUM"
 
-        # Ensure all MITRE techniques have required fields
-        techniques = parsed.get("mitre_techniques", [])
-        for t in techniques:
-            if "url" not in t:
-                tid = t.get("id", "").replace(".", "/")
-                t["url"] = f"https://attack.mitre.org/techniques/{tid}/"
-            if "tactic" not in t:
-                t["tactic"] = "Unknown"
-            if "description" not in t:
-                t["description"] = ""
+        # ── Validate techniques against the verified catalogue ────
+        # The model is instructed to copy metadata exactly and to select
+        # only from supplied candidates, but instruction-following is not
+        # guaranteed. This enforces it: any technique the detector did not
+        # actually justify is dropped, and all metadata is overwritten from
+        # the catalogue so displayed names, tactics and URLs are always
+        # correct regardless of what the model returned.
+        allowed = {t["id"]: t for t in mitre_catalogue.candidates_for(row)}
+        techniques, dropped = [], []
+
+        for t in parsed.get("mitre_techniques", []):
+            tid = str(t.get("id", "")).strip().upper()
+            if tid not in allowed:
+                dropped.append(tid or "(no id)")
+                continue
+            verified = allowed[tid]
+            techniques.append({
+                "id":          verified["id"],
+                "name":        verified["name"],
+                "tactic":      verified["tactic"],
+                "description": verified["description"],
+                "url":         verified["url"],
+                # Only the reasoning is the model's own contribution
+                "relevance":   t.get("relevance", ""),
+            })
+
+        if dropped:
+            print(f"  [LLM] Dropped unsupported technique(s): {', '.join(dropped)}")
 
         return {
             "llm_narrative":           parsed.get("narrative", ""),
