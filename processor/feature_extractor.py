@@ -58,6 +58,49 @@ SUSPICIOUS_PROCESSES = frozenset({
     "nmap.exe", "mshta.exe",
 })
 
+# ── Reconnaissance / discovery commands ──────────────────────────
+# These are native Windows tools used constantly for legitimate admin,
+# so a SINGLE use is NOT suspicious. However, adversary reconnaissance
+# (MITRE Discovery tactic) runs MANY of them in a short burst. We detect
+# the BURST, not the individual command — this catches living-off-the-land
+# recon (T1033, T1082, T1087, T1016, T1057, T1018) that tool-signature
+# matching alone would miss.
+RECON_COMMANDS = frozenset({
+    "whoami.exe", "quser.exe", "qwinsta.exe", "systeminfo.exe",
+    "tasklist.exe", "ipconfig.exe", "arp.exe", "route.exe",
+    "netstat.exe", "nltest.exe", "nbtstat.exe", "hostname.exe",
+    "net.exe", "net1.exe", "wmic.exe", "dsquery.exe", "whoami",
+})
+# Substrings checked against the command line for recon patterns
+RECON_CMDLINE_PATTERNS = (
+    "useraccount get", "net user", "net group", "net localgroup",
+    "net view", "quser", "qwinsta", "systeminfo", "ipconfig /all",
+    "tasklist", "arp -a", "nltest", "whoami /all", "whoami /priv",
+)
+# A day with this many distinct recon commands is treated as a recon burst.
+RECON_BURST_THRESHOLD = 5
+
+# ── Behaviour-specific attack patterns (command-line substrings) ─
+# Each maps to a specific MITRE technique that uses native tools, so it
+# must be detected by the ACTION, not a tool name.
+LOG_CLEARING_PATTERNS = (
+    "wevtutil cl", "wevtutil.exe\" cl", "wevtutil.exe cl",
+    "wevtutil  cl", "\" cl ", " cl microsoft-windows",
+    "clear-eventlog", "clear-log", "limit-eventlog",
+)                                          # T1070 Indicator Removal
+ACCOUNT_CREATION_PATTERNS = (
+    "net user /add", "net user", "new-localuser", "add-localgroupmember",
+)                                          # T1136 Create Account
+ENCODED_COMMAND_PATTERNS = (
+    "-enc ", "-encodedcommand", "-e jab", "frombase64string",
+    "-nop -w hidden", "iex(", "invoke-expression",
+)                                          # T1059 Command & Scripting
+INGRESS_TRANSFER_PATTERNS = (
+    "certutil -urlcache", "certutil.exe -urlcache", "bitsadmin /transfer",
+    "curl http", "wget http", "invoke-webrequest", "downloadstring",
+)                                          # T1105 Ingress Tool Transfer
+
+
 # NOTE ON TUNING
 # ──────────────
 # Common dual-use tools (powershell.exe, cmd.exe, rundll32.exe, reg.exe,
@@ -167,6 +210,38 @@ def _compute_row(username: str, window, grp: pd.DataFrame) -> dict:
 
     susp_count = int(susp_mask.sum())
 
+    # ── Multi-modal detection features ───────────────────────────
+    # Build a lowercase command-line series once (empty if column absent).
+    if "command_line" in procs.columns:
+        cmd_series = procs["command_line"].str.lower().fillna("")
+    else:
+        cmd_series = pd.Series([""] * len(procs), index=procs.index)
+
+    def _cmd_any(patterns):
+        """Count events whose command line contains any given pattern."""
+        if cmd_series.empty:
+            return 0
+        return int(cmd_series.apply(
+            lambda c: any(p in c for p in patterns)
+        ).sum())
+
+    # Recon burst: how many DISTINCT recon commands appeared today.
+    recon_by_name = set(proc_names[proc_names.isin(RECON_COMMANDS)].unique())
+    recon_by_cmd  = {
+        p for p in RECON_CMDLINE_PATTERNS
+        if cmd_series.apply(lambda c: p in c).any()
+    }
+    recon_distinct    = len(recon_by_name | recon_by_cmd)
+    recon_cmd_count   = int(proc_names.isin(RECON_COMMANDS).sum())
+    is_recon_burst    = 1 if recon_distinct >= RECON_BURST_THRESHOLD else 0
+
+    # Behaviour-specific technique signals
+    log_clearing      = _cmd_any(LOG_CLEARING_PATTERNS)      # T1070
+    account_creation  = _cmd_any(ACCOUNT_CREATION_PATTERNS)  # T1136
+    encoded_command   = _cmd_any(ENCODED_COMMAND_PATTERNS)   # T1059
+    ingress_transfer  = _cmd_any(INGRESS_TRANSFER_PATTERNS)  # T1105
+
+
     # Temporal features
     hours          = grp["timestamp"].dt.hour
     off_mask       = (hours < config.WORK_START_HOUR) | (hours >= config.WORK_END_HOUR)
@@ -193,6 +268,14 @@ def _compute_row(username: str, window, grp: pd.DataFrame) -> dict:
         "services_installed":      len(services),
         "session_duration_avg":    session_avg,
         "activity_spread":         activity_spread,
+        # ── Multi-modal detection features ───────────────────────
+        "recon_command_count":     recon_cmd_count,
+        "recon_distinct":          recon_distinct,
+        "recon_burst":             is_recon_burst,
+        "log_clearing":            log_clearing,
+        "account_creation":        account_creation,
+        "encoded_command":         encoded_command,
+        "ingress_transfer":        ingress_transfer,
     }
 
 

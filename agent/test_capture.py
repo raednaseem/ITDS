@@ -1,16 +1,12 @@
 """
 agent/test_capture.py
 ──────────────────────
-Diagnostic — shows ALL user-related fields in Sysmon Event 1 so we can
-see which field holds the real user when Atomic Red Team runs an attack.
+Focused diagnostic — searches recent Sysmon events for RECON commands
+(whoami, quser, wmic, qwinsta, systeminfo, net) and shows whether they
+were logged, their timestamps, and their user attribution.
 
-Run as Administrator on Windows 10:
+Run as Administrator AFTER running an Atomic recon test:
   python agent\test_capture.py
-
-Then in ANOTHER admin window run an Atomic test, e.g.:
-  Invoke-AtomicTest T1003 -TestNumbers 1
-
-Then run this script again and compare.
 """
 
 import sys
@@ -23,70 +19,78 @@ except ImportError:
     sys.exit(1)
 
 NS = {"e": "http://schemas.microsoft.com/win/2004/08/events/event"}
+RECON = ("whoami", "quser", "qwinsta", "wmic", "systeminfo",
+         "net.exe", "net1.exe", "nltest", "tasklist", "ipconfig",
+         "hostname", "arp")
 
 
-def parse_xml(xml_string):
-    fields = {}
+def parse(xml_string):
+    f = {}
     try:
         root = ET.fromstring(xml_string)
         ed = root.find("e:EventData", NS)
         if ed is not None:
-            for data in ed.findall("e:Data", NS):
-                fields[data.get("Name")] = data.text or ""
-        sys_el = root.find("e:System", NS)
-        if sys_el is not None:
-            eid = sys_el.find("e:EventID", NS)
-            fields["_EventID"] = eid.text if eid is not None else ""
+            for d in ed.findall("e:Data", NS):
+                f[d.get("Name")] = d.text or ""
+        s = root.find("e:System", NS)
+        if s is not None:
+            e = s.find("e:EventID", NS)
+            f["_EventID"] = e.text if e is not None else ""
+            t = s.find("e:TimeCreated", NS)
+            if t is not None:
+                f["_Time"] = t.get("SystemTime", "")
     except Exception:
         pass
-    return fields
+    return f
 
 
 print()
-print("=" * 70)
-print("  SYSMON EVENT 1 — ALL USER FIELDS (last 20 process-create events)")
-print("=" * 70)
+print("=" * 68)
+print("  RECON COMMAND SEARCH — last 400 Sysmon events")
+print("=" * 68)
 print()
 
+found = 0
+total_e1 = 0
 try:
-    query = win32evtlog.EvtQuery(
+    q = win32evtlog.EvtQuery(
         "Microsoft-Windows-Sysmon/Operational",
         win32evtlog.EvtQueryReverseDirection
     )
-
-    count = 0
-    while count < 20:
-        handles = win32evtlog.EvtNext(query, 10)
-        if not handles:
+    scanned = 0
+    while scanned < 400:
+        hs = win32evtlog.EvtNext(q, 20)
+        if not hs:
             break
-        for h in handles:
-            xml_str = win32evtlog.EvtRender(h, win32evtlog.EvtRenderEventXml)
-            f = parse_xml(xml_str)
+        for h in hs:
+            f = parse(win32evtlog.EvtRender(h, win32evtlog.EvtRenderEventXml))
+            scanned += 1
             if f.get("_EventID") != "1":
                 continue
-            count += 1
+            total_e1 += 1
+            image = f.get("Image", "").lower()
+            cmd   = f.get("CommandLine", "").lower()
+            proc  = f.get("Image", "").split("\\")[-1]
+            if any(r in image or r in cmd for r in RECON):
+                found += 1
+                print(f"[FOUND] {proc}")
+                print(f"        Time (UTC):  {f.get('_Time','')}")
+                print(f"        User:        {f.get('User','(none)')}")
+                print(f"        ParentUser:  {f.get('ParentUser','(none)')}")
+                print(f"        CommandLine: {f.get('CommandLine','')[:80]}")
+                print()
 
-            image  = f.get("Image", "")
-            proc   = image.split("\\")[-1] if "\\" in image else image
-
-            print(f"[{count}] {proc}")
-            print(f"      Image:           {image}")
-            print(f"      User:            {f.get('User','(none)')}")
-            print(f"      ParentUser:      {f.get('ParentUser','(none)')}")
-            print(f"      LogonId:         {f.get('LogonId','(none)')}")
-            print(f"      ParentImage:     {f.get('ParentImage','(none)')}")
-            print(f"      CommandLine:     {f.get('CommandLine','(none)')[:70]}")
-            print()
-
-            if count >= 20:
-                break
+    print("-" * 68)
+    print(f"  Scanned {scanned} events, {total_e1} were process-create (Event 1).")
+    print(f"  Found {found} recon-related processes.")
+    if found == 0:
+        print()
+        print("  If 0 found but you ran a recon test, the events may have")
+        print("  scrolled past the 400-event window (heavy Edge activity).")
+        print("  Close Edge and re-run the test for a cleaner capture.")
 
 except Exception as e:
     print(f"  Error: {e}")
-    import traceback
-    traceback.print_exc()
+    import traceback; traceback.print_exc()
 
-print("=" * 70)
-print("  Look for which field shows 'Victim' when Atomic tools run.")
-print("  Usually ParentUser or LogonId ties the attack back to Victim.")
-print("=" * 70)
+print("=" * 68)
