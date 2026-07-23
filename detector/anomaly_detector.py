@@ -59,6 +59,11 @@ FEATURE_COLUMNS = [
     "services_installed",
     "session_duration_avg",
     "activity_spread",
+    "recon_distinct",
+    "log_clearing",
+    "account_creation",
+    "encoded_command",
+    "ingress_transfer",
 ]
 
 
@@ -103,6 +108,9 @@ class InsiderThreatDetector:
         if features.empty:
             raise ValueError("Cannot train on an empty features DataFrame.")
 
+        for _col in FEATURE_COLUMNS:
+            if _col not in features.columns:
+                features[_col] = 0
         X = features[FEATURE_COLUMNS].fillna(0)
         logger.info(
             f"Training Isolation Forest on {len(X):,} samples, "
@@ -131,6 +139,9 @@ class InsiderThreatDetector:
         if features.empty:
             return features
 
+        for _col in FEATURE_COLUMNS:
+            if _col not in features.columns:
+                features[_col] = 0
         X = features[FEATURE_COLUMNS].fillna(0)
 
         scores      = self.pipeline.decision_function(X)
@@ -223,7 +234,13 @@ def _has_threat_indicators(row: pd.Series) -> bool:
         row.get("off_hours_ratio", 0) > 0.50      or
         row.get("scheduled_tasks_created", 0) > 0 or
         row.get("services_installed", 0) > 0      or
-        row.get("unique_computers", 0) > 3
+        row.get("unique_computers", 0) > 3        or
+        # ── Multi-modal detection signals ────────────────────────
+        row.get("recon_burst", 0) > 0             or  # T1033/T1082/T1087/T1016/T1057/T1018
+        row.get("log_clearing", 0) > 0            or  # T1070 Indicator Removal
+        row.get("account_creation", 0) > 0        or  # T1136 Create Account
+        row.get("encoded_command", 0) > 0         or  # T1059 Command & Scripting
+        row.get("ingress_transfer", 0) > 0            # T1105 Ingress Tool Transfer
     )
 
 
@@ -274,6 +291,19 @@ def _explain(row: pd.Series) -> str:
         reasons.append(
             f"{int(row['failed_login_count'])} failed logins (possible brute force)"
         )
+    if row.get("recon_burst", 0) > 0:
+        reasons.append(
+            f"Reconnaissance burst — {int(row.get('recon_distinct', 0))} distinct "
+            f"discovery commands (system/account/network enumeration)"
+        )
+    if row.get("log_clearing", 0) > 0:
+        reasons.append("Event log clearing detected (anti-forensics / T1070)")
+    if row.get("account_creation", 0) > 0:
+        reasons.append("Account creation/modification detected (T1136)")
+    if row.get("encoded_command", 0) > 0:
+        reasons.append("Encoded/obfuscated command execution (T1059)")
+    if row.get("ingress_transfer", 0) > 0:
+        reasons.append("Remote file download / tool transfer (T1105)")
 
     return (
         "; ".join(reasons)
