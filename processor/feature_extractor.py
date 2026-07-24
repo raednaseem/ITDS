@@ -118,8 +118,15 @@ RECON_COMMANDS = frozenset(
     for spec in RECON_BY_TECHNIQUE.values()
     for proc in spec["processes"]
 )
-# A day with this many distinct recon commands is treated as a recon burst.
-RECON_BURST_THRESHOLD = 5
+# A recon burst is defined by the number of distinct DISCOVERY TECHNIQUES
+# evidenced in the window, not the raw count of commands. Enumerating a
+# system typically touches 2-3 techniques (who am I, what accounts exist,
+# what else is on the network) using only a handful of commands, so a
+# threshold of 3 distinct techniques captures genuine reconnaissance
+# while a single incidental discovery command (1 technique) does not
+# qualify. This replaces an earlier command-count threshold that missed
+# compact recon sequences.
+RECON_BURST_THRESHOLD = 3
 
 # ── Behaviour-specific attack patterns (command-line substrings) ─
 # Each maps to a specific MITRE technique that uses native tools, so it
@@ -129,9 +136,14 @@ LOG_CLEARING_PATTERNS = (
     "wevtutil  cl", "\" cl ", " cl microsoft-windows",
     "clear-eventlog", "clear-log", "limit-eventlog",
 )                                          # T1070 Indicator Removal
+# T1136 Create Account. Must require an explicit creation verb: a bare
+# "net user" merely LISTS accounts and is Discovery (T1087), not
+# Persistence. Matching it here produced false account-creation signals.
 ACCOUNT_CREATION_PATTERNS = (
-    "net user /add", "net user", "new-localuser", "add-localgroupmember",
-)                                          # T1136 Create Account
+    "net user /add", "/add", "net localgroup administrators /add",
+    "new-localuser", "add-localgroupmember",
+    "adduser", "useradd",
+)
 ENCODED_COMMAND_PATTERNS = (
     "-enc ", "-encodedcommand", "-e jab", "frombase64string",
     "-nop -w hidden", "iex(", "invoke-expression",
@@ -304,11 +316,14 @@ def _compute_row(username: str, window, grp: pd.DataFrame) -> dict:
     # of the technique under test. Requiring a burst prevents that
     # instrumentation being attributed as reconnaissance.
 
-    # Distinct recon COMMANDS (not techniques) drives the burst threshold.
+    # The burst is driven by the number of distinct DISCOVERY TECHNIQUES
+    # evidenced (recon_techniques already computed above), which is a more
+    # meaningful signal than the raw command count. recon_distinct is kept
+    # for display and reflects distinct recon commands observed.
     recon_by_name  = set(proc_names[proc_names.isin(RECON_COMMANDS)].unique())
     recon_distinct = len(recon_by_name)
     recon_cmd_count = int(proc_names.isin(RECON_COMMANDS).sum())
-    is_recon_burst = 1 if recon_distinct >= RECON_BURST_THRESHOLD else 0
+    is_recon_burst = 1 if len(recon_techniques) >= RECON_BURST_THRESHOLD else 0
     if not is_recon_burst:
         # Below threshold, discovery commands are ordinary administration
         # or test-harness instrumentation — not attributable as recon.

@@ -541,20 +541,27 @@
 
     let eventRows = '';
     if (data.events && data.events.length) {
-      const SUSP = ['mimikatz','procdump','gsecdump','lazagne','pwdump7',
-                    'secretsdump','psexec','nmap','wce','fgdump','ntdsutil',
-                    'vssadmin','mshta','netcat'];
+      // Flags are computed server-side from the detector's own pattern
+      // sets, so what is highlighted always matches what was detected.
       eventRows = data.events.map(e => {
-        const cl = e.command_line || '';
-        const hit = SUSP.some(t => cl.toLowerCase().includes(t));
+        const cl    = e.command_line || '';
+        const flag  = e.flag || null;
+        // Discovery commands are individually benign — they only matter
+        // in aggregate, so they are marked amber rather than red.
+        const soft  = flag === 'Discovery';
+        const col   = flag ? (soft ? 'var(--medium)' : 'var(--high)') : 'var(--text)';
+        const cmdCol= flag ? (soft ? 'var(--medium)' : 'var(--high)') : 'var(--muted)';
+        const badge = flag
+          ? `<span style="font-family:var(--font-mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;padding:1px 6px;border-radius:3px;margin-left:8px;background:${soft?'rgba(255,214,10,0.12)':'rgba(255,77,109,0.12)'};color:${col};border:1px solid ${soft?'rgba(255,214,10,0.3)':'rgba(255,77,109,0.3)'}">${flag}</span>`
+          : '';
         const clCell = cl
-          ? `<div style="font-family:var(--font-mono);font-size:10px;color:${hit?'var(--high)':'var(--muted)'};word-break:break-all;margin-top:2px">${hit?'&#9888; ':''}${cl}</div>`
+          ? `<div style="font-family:var(--font-mono);font-size:10px;color:${cmdCol};word-break:break-all;margin-top:2px">${flag && !soft ? '&#9888; ' : ''}${cl}</div>`
           : '';
         return `<tr>
           <td style="font-family:var(--font-mono);font-size:11px;color:var(--muted);vertical-align:top">${e.time}</td>
           <td style="font-size:11px;vertical-align:top"><span class="category-pill">${e.type}</span></td>
           <td style="vertical-align:top">
-            <div style="font-family:var(--font-mono);font-size:11px;color:${hit?'var(--high)':'var(--text)'}">${e.process}</div>
+            <div style="font-family:var(--font-mono);font-size:11px;color:${col}">${e.process}${badge}</div>
             ${clCell}
           </td>
         </tr>`;
