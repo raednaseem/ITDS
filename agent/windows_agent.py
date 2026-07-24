@@ -36,7 +36,14 @@ logging.basicConfig(
 logger = logging.getLogger("agent")
 
 NS = {"e": "http://schemas.microsoft.com/win/2004/08/events/event"}
-SYSTEM_ACCOUNTS = {"system", "local service", "network service", ""}
+# Windows writes "-" (and occasionally "N/A") into Security event user
+# fields when no principal applies. These are null placeholders, not
+# accounts, and must not become tracked users.
+NULL_PLACEHOLDERS = {"-", "--", "n/a", "na", "null", "none", "unknown"}
+SYSTEM_ACCOUNTS = {"system", "local service", "network service", "",
+                   "anonymous logon", "dwm-1", "dwm-2", "dwm-3",
+                   "umfd-0", "umfd-1", "umfd-2", "umfd-3",
+                   "defaultaccount", "wdagutilityaccount"}
 BOOKMARK_FILE = "agent_bookmark.pkl"
 
 # Sysmon records event times in UTC. Set this to your local timezone
@@ -94,6 +101,8 @@ def _clean_username(raw):
         return ""
     if "\\" in raw:
         raw = raw.split("\\")[-1]
+    if raw.lower() in NULL_PLACEHOLDERS:
+        return ""
     if raw.lower() in SYSTEM_ACCOUNTS:
         return ""
     if raw.endswith("$"):
@@ -350,7 +359,7 @@ def run(server_url, interval, fresh, backfill=False):
     global AGENT_START_UTC
     print()
     print("  ╔══════════════════════════════════════════════╗")
-    print("  ║   ITDS Windows Endpoint Agent v2.2 (XML)    ║")
+    print("  ║   ITDS Windows Endpoint Agent v2.3 (XML)    ║")
     print("  ╚══════════════════════════════════════════════╝")
     print()
     logger.info(f"Server:   {server_url}")
