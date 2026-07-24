@@ -245,6 +245,7 @@ def user_activity(username: str, date: str):
             4688: "Process", 4698: "Scheduled Task", 7045: "Service Installed",
             4648: "Remote Login",
         }.get(row["event_id"], f"Event {row['event_id']}")
+        cmdline = (row.get("command_line", "") or "")
         events.append({
             "time":    row["timestamp"].strftime("%H:%M:%S"),
             "type":    ev_type,
@@ -252,7 +253,11 @@ def user_activity(username: str, date: str):
             "computer": row.get("computer", ""),
             # Command line is the evidence: adversary tools often appear
             # here (cmd.exe /c gsecdump.exe) while the Image looks benign.
-            "command_line": (row.get("command_line", "") or "")[:300],
+            "command_line": cmdline[:300],
+            # Why this event is notable, derived from the SAME patterns the
+            # detector uses. Computed server-side so the UI cannot drift
+            # out of sync with detection logic.
+            "flag": _flag_event(row["process"] or "", cmdline),
         })
 
     # Attach the LLM analysis for this day, if an alert exists
@@ -309,6 +314,52 @@ def threat_categories():
 
 
 # ── Helper ────────────────────────────────────────────────────
+
+def _flag_event(process: str, cmdline: str):
+    """
+    Classify an event against the detector's own pattern sets.
+
+    Returns a short label describing why the event is notable, or None.
+    Importing the patterns from the feature extractor rather than
+    re-declaring them here guarantees the highlighting shown to the
+    analyst always reflects what the detector actually matched.
+    """
+    try:
+        from processor import feature_extractor as fx
+    except Exception:
+        return None
+
+    p = (process or "").lower()
+    c = (cmdline or "").lower()
+    if not p and not c:
+        return None
+
+    checks = [
+        ("Attack tool",        lambda: p in fx.SUSPICIOUS_PROCESSES
+                                or any(t in c for t in fx.SUSPICIOUS_PROCESSES)),
+        ("Log clearing",       lambda: any(x in c for x in fx.LOG_CLEARING_PATTERNS)),
+        ("Account creation",   lambda: any(x in c for x in fx.ACCOUNT_CREATION_PATTERNS)),
+        ("Encoded command",    lambda: any(x in c for x in fx.ENCODED_COMMAND_PATTERNS)),
+        ("Tool transfer",      lambda: any(x in c for x in fx.INGRESS_TRANSFER_PATTERNS)),
+        ("Scheduled task",     lambda: any(x in c for x in fx.SCHEDULED_TASK_PATTERNS)),
+        ("Service creation",   lambda: any(x in c for x in fx.SERVICE_CREATE_PATTERNS)),
+    ]
+    for label, test in checks:
+        try:
+            if test():
+                return label
+        except Exception:
+            continue
+
+    # Discovery commands are individually benign — marked, not alarmed.
+    try:
+        for tid, spec in fx.RECON_BY_TECHNIQUE.items():
+            if p in spec["processes"] or any(x in c for x in spec["cmdline"]):
+                return "Discovery"
+    except Exception:
+        pass
+    return None
+
 
 def _safe_records(df: pd.DataFrame) -> list:
     records = df.to_dict(orient="records")
