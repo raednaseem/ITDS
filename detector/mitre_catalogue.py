@@ -144,8 +144,11 @@ CATALOGUE = {
 # than allowing free recall from parametric memory.
 INDICATOR_CANDIDATES = {
     "suspicious_process_count": ["T1003", "T1003.001"],
-    "recon_burst":              ["T1033", "T1082", "T1087.001",
-                                 "T1016", "T1057", "T1018"],
+    # NOTE: recon techniques are NOT listed here. They are resolved from
+    # the 'recon_techniques' field, which records only those techniques
+    # whose commands were actually observed. Attributing all Discovery
+    # techniques whenever a burst fires would claim behaviour that did
+    # not occur — see candidates_for().
     "log_clearing":             ["T1070.001"],
     "account_creation":         ["T1136.001"],
     "encoded_command":          ["T1059.001"],
@@ -159,7 +162,6 @@ INDICATOR_CANDIDATES = {
 # Threshold above which an indicator is considered to have fired.
 INDICATOR_THRESHOLDS = {
     "suspicious_process_count": 0,
-    "recon_burst":              0,
     "log_clearing":             0,
     "account_creation":         0,
     "encoded_command":          0,
@@ -182,6 +184,23 @@ def candidates_for(row) -> list:
     on this alert row. Output feeds the LLM prompt as grounded facts.
     """
     seen, out = set(), []
+
+    # Recon techniques evidenced by the specific commands observed.
+    recon_field = str(row.get("recon_techniques", "") or "")
+    for tid in [t.strip() for t in recon_field.split(",") if t.strip()]:
+        if tid in seen or tid not in CATALOGUE:
+            continue
+        seen.add(tid)
+        entry = CATALOGUE[tid]
+        out.append({
+            "id":          tid,
+            "name":        entry["name"],
+            "tactic":      entry["tactic"],
+            "description": entry["description"],
+            "url":         url_for(tid),
+            "triggered_by": "observed discovery command",
+        })
+
     for indicator, technique_ids in INDICATOR_CANDIDATES.items():
         threshold = INDICATOR_THRESHOLDS.get(indicator, 0)
         try:

@@ -65,17 +65,58 @@ SUSPICIOUS_PROCESSES = frozenset({
 # the BURST, not the individual command — this catches living-off-the-land
 # recon (T1033, T1082, T1087, T1016, T1057, T1018) that tool-signature
 # matching alone would miss.
-RECON_COMMANDS = frozenset({
-    "whoami.exe", "quser.exe", "qwinsta.exe", "systeminfo.exe",
-    "tasklist.exe", "ipconfig.exe", "arp.exe", "route.exe",
-    "netstat.exe", "nltest.exe", "nbtstat.exe", "hostname.exe",
-    "net.exe", "net1.exe", "wmic.exe", "dsquery.exe", "whoami",
-})
-# Substrings checked against the command line for recon patterns
-RECON_CMDLINE_PATTERNS = (
-    "useraccount get", "net user", "net group", "net localgroup",
-    "net view", "quser", "qwinsta", "systeminfo", "ipconfig /all",
-    "tasklist", "arp -a", "nltest", "whoami /all", "whoami /priv",
+# Discovery commands grouped by the MITRE technique they evidence.
+# Attribution is done at COMMAND granularity, not at burst granularity:
+# a recon burst only attributes techniques whose commands actually ran,
+# so the system never claims a technique it did not observe.
+RECON_BY_TECHNIQUE = {
+    # T1033 System Owner/User Discovery
+    "T1033": {
+        "processes": {"whoami.exe", "quser.exe"},
+        "cmdline":   ("whoami", "quser"),
+    },
+    # T1087.001 Account Discovery: Local Account
+    "T1087.001": {
+        "processes": {"wmic.exe", "dsquery.exe"},
+        "cmdline":   ("useraccount get", "net user", "net group",
+                      "net localgroup", "get-localuser"),
+    },
+    # T1082 System Information Discovery
+    # NOTE: hostname.exe is deliberately EXCLUDED. It returns only the
+    # machine name, which is insufficient evidence for "detailed
+    # information about the operating system and hardware" as T1082 is
+    # defined, and it appears incidentally in many benign scripts.
+    # Requiring substantive enumeration keeps attribution defensible.
+    "T1082": {
+        "processes": {"systeminfo.exe"},
+        "cmdline":   ("systeminfo", "get-computerinfo", "wmic os get",
+                      "wmic computersystem get"),
+    },
+    # T1016 System Network Configuration Discovery
+    "T1016": {
+        "processes": {"ipconfig.exe", "arp.exe", "route.exe",
+                      "nbtstat.exe", "netsh.exe"},
+        "cmdline":   ("ipconfig", "arp -a", "route print", "nbtstat",
+                      "get-netipconfiguration"),
+    },
+    # T1057 Process Discovery
+    "T1057": {
+        "processes": {"tasklist.exe"},
+        "cmdline":   ("tasklist", "get-process", "wmic process"),
+    },
+    # T1018 Remote System Discovery
+    "T1018": {
+        "processes": {"qwinsta.exe", "nltest.exe", "netstat.exe"},
+        "cmdline":   ("qwinsta", "net view", "nltest", "netstat -",
+                      "get-adcomputer"),
+    },
+}
+
+# Flattened set of every recon process name — used for volume counting.
+RECON_COMMANDS = frozenset(
+    proc
+    for spec in RECON_BY_TECHNIQUE.values()
+    for proc in spec["processes"]
 )
 # A day with this many distinct recon commands is treated as a recon burst.
 RECON_BURST_THRESHOLD = 5
@@ -95,6 +136,22 @@ ENCODED_COMMAND_PATTERNS = (
     "-enc ", "-encodedcommand", "-e jab", "frombase64string",
     "-nop -w hidden", "iex(", "invoke-expression",
 )                                          # T1059 Command & Scripting
+# T1053.005 Scheduled Task. Security Event 4698 requires the "Other
+# Object Access Events" audit subcategory, which is DISABLED by default
+# on Windows 10, so event-based detection is unreliable. Command-line
+# detection works regardless of audit policy.
+SCHEDULED_TASK_PATTERNS = (
+    "schtasks /create", "schtasks.exe /create", "schtasks  /create",
+    "schtasks /c ", "register-scheduledtask", "new-scheduledtask",
+    "/tn ", "/sc onlogon", "/sc onstart", "/sc minute",
+)
+# T1543.003 Windows Service. Event 7045 is written to the SYSTEM log,
+# which this agent does not read (Security + Sysmon only), so service
+# creation is detected from the command line instead.
+SERVICE_CREATE_PATTERNS = (
+    "sc create", "sc.exe create", "sc  create", "new-service",
+    "sc config", "sc.exe config",
+)
 INGRESS_TRANSFER_PATTERNS = (
     "certutil -urlcache", "certutil.exe -urlcache", "bitsadmin /transfer",
     "curl http", "wget http", "invoke-webrequest", "downloadstring",
@@ -225,21 +282,45 @@ def _compute_row(username: str, window, grp: pd.DataFrame) -> dict:
             lambda c: any(p in c for p in patterns)
         ).sum())
 
-    # Recon burst: how many DISTINCT recon commands appeared today.
-    recon_by_name = set(proc_names[proc_names.isin(RECON_COMMANDS)].unique())
-    recon_by_cmd  = {
-        p for p in RECON_CMDLINE_PATTERNS
-        if cmd_series.apply(lambda c: p in c).any()
-    }
-    recon_distinct    = len(recon_by_name | recon_by_cmd)
-    recon_cmd_count   = int(proc_names.isin(RECON_COMMANDS).sum())
-    is_recon_burst    = 1 if recon_distinct >= RECON_BURST_THRESHOLD else 0
+    # Recon attribution at COMMAND granularity: determine which specific
+    # Discovery techniques were evidenced, rather than attributing every
+    # Discovery technique whenever a burst occurs.
+    observed_names = set(proc_names.unique())
+    recon_techniques = []
+    for tid, spec in RECON_BY_TECHNIQUE.items():
+        hit = bool(observed_names & spec["processes"])
+        if not hit:
+            hit = any(
+                cmd_series.apply(lambda c, pat=pat: pat in c).any()
+                for pat in spec["cmdline"]
+            )
+        if hit:
+            recon_techniques.append(tid)
+
+    # Attribute Discovery techniques ONLY when the burst threshold is met.
+    # Adversary emulation harnesses (e.g. Invoke-AtomicTest) run whoami
+    # and hostname as part of their own execution logging, so isolated
+    # discovery commands appear in the telemetry of every test regardless
+    # of the technique under test. Requiring a burst prevents that
+    # instrumentation being attributed as reconnaissance.
+
+    # Distinct recon COMMANDS (not techniques) drives the burst threshold.
+    recon_by_name  = set(proc_names[proc_names.isin(RECON_COMMANDS)].unique())
+    recon_distinct = len(recon_by_name)
+    recon_cmd_count = int(proc_names.isin(RECON_COMMANDS).sum())
+    is_recon_burst = 1 if recon_distinct >= RECON_BURST_THRESHOLD else 0
+    if not is_recon_burst:
+        # Below threshold, discovery commands are ordinary administration
+        # or test-harness instrumentation — not attributable as recon.
+        recon_techniques = []
 
     # Behaviour-specific technique signals
     log_clearing      = _cmd_any(LOG_CLEARING_PATTERNS)      # T1070
     account_creation  = _cmd_any(ACCOUNT_CREATION_PATTERNS)  # T1136
     encoded_command   = _cmd_any(ENCODED_COMMAND_PATTERNS)   # T1059
     ingress_transfer  = _cmd_any(INGRESS_TRANSFER_PATTERNS)  # T1105
+    task_created_cmd  = _cmd_any(SCHEDULED_TASK_PATTERNS)    # T1053.005
+    service_create_cmd = _cmd_any(SERVICE_CREATE_PATTERNS)   # T1543.003
 
 
     # Temporal features
@@ -264,14 +345,21 @@ def _compute_row(username: str, window, grp: pd.DataFrame) -> dict:
         "suspicious_process_count": susp_count,
         "off_hours_events":        off_hours_evts,
         "off_hours_ratio":         round(off_ratio, 4),
-        "scheduled_tasks_created": len(tasks),
-        "services_installed":      len(services),
+        # Persistence counts combine audit events with command-line
+        # evidence, since the relevant Windows audit events are either
+        # disabled by default (4698) or in a channel the agent does not
+        # read (7045). Command-line detection makes these reliable.
+        "scheduled_tasks_created": len(tasks) + task_created_cmd,
+        "services_installed":      len(services) + service_create_cmd,
         "session_duration_avg":    session_avg,
         "activity_spread":         activity_spread,
         # ── Multi-modal detection features ───────────────────────
         "recon_command_count":     recon_cmd_count,
         "recon_distinct":          recon_distinct,
         "recon_burst":             is_recon_burst,
+        # Comma-separated technique IDs actually evidenced by observed
+        # commands — consumed by the MITRE catalogue for attribution.
+        "recon_techniques":        ",".join(sorted(recon_techniques)),
         "log_clearing":            log_clearing,
         "account_creation":        account_creation,
         "encoded_command":         encoded_command,
