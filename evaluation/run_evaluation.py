@@ -1,0 +1,244 @@
+r"""
+evaluation/run_evaluation.py
+─────────────────────────────
+Replays captured technique samples through the detection pipeline and
+computes precision, recall and F1-score.
+
+GROUND TRUTH
+────────────
+Two levels are reported, as committed in the project proposal.
+
+PRIMARY — label level. Each captured sample is either an attack (an
+Atomic Red Team technique was executed) or benign (normal user
+activity). The system either raises an actionable alert (HIGH or
+MEDIUM) or it does not. This yields a standard confusion matrix.
+
+SECONDARY — technique level. Of the MITRE techniques the system
+attributes, how many were genuinely evidenced by the commands that
+ran? This is reported separately because adversary-emulation test
+labels describe intent rather than exhaustively enumerating behaviour:
+the Atomic test labelled T1033 also executes commands evidencing
+T1087.001 and T1018. Treating those as errors would misrepresent the
+system; reporting them separately makes the ambiguity explicit.
+
+WHY BENIGN SAMPLES ARE REQUIRED
+───────────────────────────────
+Precision is TP / (TP + FP). With attack-only samples no false positive
+is possible, so precision would be 1.0 by construction and meaningless.
+Benign control captures are what make the figure informative.
+
+USAGE
+─────
+  python evaluation/run_evaluation.py
+  python evaluation/run_evaluation.py --captures evaluation/captures
+  python evaluation/run_evaluation.py --csv results.csv
+"""
+
+import argparse
+import json
+import os
+import sys
+import glob
+
+import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from collector.log_simulator import generate_logs           # noqa: E402
+from processor.feature_extractor import extract_features    # noqa: E402
+from detector.anomaly_detector import InsiderThreatDetector # noqa: E402
+from detector import mitre_catalogue                        # noqa: E402
+
+ACTIONABLE = {"HIGH", "MEDIUM"}
+
+
+# ── Pipeline ─────────────────────────────────────────────────────────
+
+def build_detector(baseline_days=30):
+    """
+    Train the detector on the same synthetic baseline the deployed
+    system uses, so evaluation reflects the system as it actually runs.
+    The synthetic baseline is a documented limitation; see the proposal.
+    """
+    logs = generate_logs(days=baseline_days, anomaly_users=[])
+    feats = extract_features(logs)
+    det = InsiderThreatDetector()
+    det.train(feats)
+    return det
+
+
+def evaluate_sample(det, sample):
+    """Run one captured sample through the pipeline and record the outcome."""
+    events = sample.get("events", [])
+    if not events:
+        return {
+            "sample_id":  sample["sample_id"],
+            "label":      sample["label"],
+            "risk_level": "NONE",
+            "alerted":    False,
+            "score":      None,
+            "attributed": [],
+            "expected":   sample.get("expected_techniques", []),
+            "note":       "no events captured",
+        }
+
+    df = pd.DataFrame(events)
+    feats = extract_features(df)
+    scored = det.score(feats)
+
+    # A capture covers one user on one day, so a single row is expected.
+    row = scored.iloc[0]
+    risk = str(row.get("risk_level", "LOW"))
+    attributed = [t["id"] for t in mitre_catalogue.candidates_for(row)]
+
+    return {
+        "sample_id":  sample["sample_id"],
+        "label":      sample["label"],
+        "risk_level": risk,
+        "alerted":    risk in ACTIONABLE,
+        "score":      round(float(row.get("anomaly_score", 0)), 4),
+        "attributed": attributed,
+        "expected":   sample.get("expected_techniques", []),
+        "note":       "",
+    }
+
+
+# ── Metrics ──────────────────────────────────────────────────────────
+
+def label_metrics(results):
+    tp = sum(1 for r in results if r["label"] == "attack" and r["alerted"])
+    fn = sum(1 for r in results if r["label"] == "attack" and not r["alerted"])
+    fp = sum(1 for r in results if r["label"] == "benign" and r["alerted"])
+    tn = sum(1 for r in results if r["label"] == "benign" and not r["alerted"])
+
+    precision = tp / (tp + fp) if (tp + fp) else 0.0
+    recall    = tp / (tp + fn) if (tp + fn) else 0.0
+    f1        = (2 * precision * recall / (precision + recall)
+                 if (precision + recall) else 0.0)
+    accuracy  = (tp + tn) / len(results) if results else 0.0
+
+    return {"tp": tp, "fp": fp, "fn": fn, "tn": tn,
+            "precision": precision, "recall": recall,
+            "f1": f1, "accuracy": accuracy}
+
+
+def technique_metrics(results):
+    """
+    Secondary analysis: were attributed techniques genuinely evidenced?
+
+    'Expected' is the technique named by the Atomic test. Attributions
+    beyond it are counted separately rather than as errors, because the
+    test label under-describes what the test actually executes.
+    """
+    matched = extra = missed = 0
+    for r in results:
+        if r["label"] != "attack":
+            continue
+        exp, got = set(r["expected"]), set(r["attributed"])
+        # Sub-technique tolerance: T1003 satisfies an expectation of T1003.001
+        def covers(e, g):
+            return any(x == e or x.startswith(e + ".") or e.startswith(x + ".")
+                       for x in g)
+        matched += sum(1 for e in exp if covers(e, got))
+        missed  += sum(1 for e in exp if not covers(e, got))
+        extra   += sum(1 for g in got
+                       if not any(g == e or g.startswith(e + ".")
+                                  or e.startswith(g + ".") for e in exp))
+    return {"matched": matched, "missed": missed, "beyond_label": extra}
+
+
+# ── Reporting ────────────────────────────────────────────────────────
+
+def report(results, m, tm):
+    W = 78
+    print()
+    print("=" * W)
+    print("  ITDS EVALUATION RESULTS")
+    print("=" * W)
+    print()
+    print(f"  {'SAMPLE':<26}{'LABEL':<9}{'RISK':<9}{'SCORE':>9}  ATTRIBUTED")
+    print("  " + "-" * (W - 4))
+    for r in sorted(results, key=lambda x: (x["label"], x["sample_id"])):
+        att = ", ".join(r["attributed"][:3]) or "-"
+        if len(r["attributed"]) > 3:
+            att += f" (+{len(r['attributed']) - 3})"
+        score = f"{r['score']:.4f}" if r["score"] is not None else "-"
+        print(f"  {r['sample_id']:<26}{r['label']:<9}{r['risk_level']:<9}"
+              f"{score:>9}  {att}")
+        if r["note"]:
+            print(f"  {'':<26}^ {r['note']}")
+
+    print()
+    print("  " + "-" * (W - 4))
+    print("  PRIMARY — LABEL-LEVEL DETECTION")
+    print("  " + "-" * (W - 4))
+    print(f"    True positives  (attack detected)      {m['tp']:>4}")
+    print(f"    False negatives (attack missed)        {m['fn']:>4}")
+    print(f"    False positives (benign alerted)       {m['fp']:>4}")
+    print(f"    True negatives  (benign quiet)         {m['tn']:>4}")
+    print()
+    print(f"    Precision   {m['precision']:.3f}")
+    print(f"    Recall      {m['recall']:.3f}")
+    print(f"    F1-score    {m['f1']:.3f}")
+    print(f"    Accuracy    {m['accuracy']:.3f}")
+
+    print()
+    print("  " + "-" * (W - 4))
+    print("  SECONDARY — TECHNIQUE ATTRIBUTION")
+    print("  " + "-" * (W - 4))
+    print(f"    Expected techniques attributed         {tm['matched']:>4}")
+    print(f"    Expected techniques not attributed     {tm['missed']:>4}")
+    print(f"    Attributed beyond the test label       {tm['beyond_label']:>4}")
+    print()
+    print("    Attributions beyond the label are not errors by default:")
+    print("    Atomic test labels describe intent, and a single test often")
+    print("    executes commands evidencing several techniques. Verify each")
+    print("    against the captured command lines before reporting.")
+
+    if m["fp"] == 0 and m["tn"] == 0:
+        print()
+        print("  NOTE: no benign samples present, so precision is 1.0 by")
+        print("  construction and not meaningful. Capture benign controls:")
+        print("    python evaluation\\capture_technique.py --benign --label browsing")
+    print()
+    print("=" * W)
+
+
+# ── Entry point ──────────────────────────────────────────────────────
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--captures", default=os.path.join(here, "captures"))
+    ap.add_argument("--csv", help="Optional path to write per-sample results")
+    args = ap.parse_args()
+
+    files = sorted(glob.glob(os.path.join(args.captures, "*.json")))
+    if not files:
+        print(f"No captures found in {args.captures}")
+        print("Capture samples first on the Windows endpoint:")
+        print("  python evaluation\\capture_technique.py --technique T1033 --test 1")
+        return
+
+    print(f"Loaded {len(files)} capture(s). Training baseline detector...")
+    det = build_detector()
+
+    results = []
+    for path in files:
+        with open(path, encoding="utf-8") as fh:
+            sample = json.load(fh)
+        results.append(evaluate_sample(det, sample))
+
+    m  = label_metrics(results)
+    tm = technique_metrics(results)
+    report(results, m, tm)
+
+    if args.csv:
+        rows = [{**r, "attributed": ";".join(r["attributed"]),
+                 "expected": ";".join(r["expected"])} for r in results]
+        pd.DataFrame(rows).to_csv(args.csv, index=False)
+        print(f"Per-sample results written to {args.csv}")
+
+
+if __name__ == "__main__":
+    main()
