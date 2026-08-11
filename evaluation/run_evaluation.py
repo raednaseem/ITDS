@@ -48,7 +48,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from collector.log_simulator import generate_logs           # noqa: E402
 from processor.feature_extractor import extract_features    # noqa: E402
-from detector.anomaly_detector import InsiderThreatDetector # noqa: E402
+from detector.anomaly_detector import (                     # noqa: E402
+    InsiderThreatDetector, _score_to_risk, _row_to_risk)
 from detector import mitre_catalogue                        # noqa: E402
 
 ACTIONABLE = {"HIGH", "MEDIUM"}
@@ -79,8 +80,16 @@ def build_detector(baseline_days=30, seed=42):
     return det
 
 
-def evaluate_sample(det, sample):
-    """Run one captured sample through the pipeline and record the outcome."""
+def evaluate_sample(det, sample, use_indicator_layer=True):
+    """
+    Run one captured sample through the pipeline and record the outcome.
+
+    `use_indicator_layer` controls the ablation. When False the risk level
+    is derived from the anomaly score alone, i.e. the unsupervised model
+    without the threat-indicator validation layer. Comparing the two
+    configurations isolates the layer's contribution to precision and
+    recall, which is what RQ3 asks.
+    """
     events = sample.get("events", [])
     if not events:
         return {
@@ -100,7 +109,10 @@ def evaluate_sample(det, sample):
 
     # A capture covers one user on one day, so a single row is expected.
     row = scored.iloc[0]
-    risk = str(row.get("risk_level", "LOW"))
+    # scored["risk_level"] already has the layer applied; recompute from the
+    # raw score when ablating so both arms use the same trained model.
+    risk = (str(row.get("risk_level", "LOW")) if use_indicator_layer
+            else _score_to_risk(float(row.get("anomaly_score", 0))))
     attributed = [t["id"] for t in mitre_catalogue.candidates_for(row)]
 
     return {
@@ -216,6 +228,62 @@ def report(results, m, tm):
     print("=" * W)
 
 
+def ablation_report(with_layer, without_layer):
+    """
+    Side-by-side comparison of the pipeline with and without the
+    threat-indicator validation layer. This is the experiment behind RQ3:
+    it quantifies how the design decision shifts the precision-recall
+    trade-off rather than asserting that it helps.
+    """
+    a = label_metrics(with_layer)
+    b = label_metrics(without_layer)
+    W = 78
+    print()
+    print("=" * W)
+    print("  ABLATION — CONTRIBUTION OF THE THREAT-INDICATOR LAYER")
+    print("=" * W)
+    print()
+    print(f"  {'METRIC':<22}{'WITH LAYER':>14}{'SCORE ONLY':>14}{'CHANGE':>12}")
+    print("  " + "-" * (W - 4))
+    for name, key, fmt in [("True positives", "tp", "d"),
+                           ("False negatives", "fn", "d"),
+                           ("False positives", "fp", "d"),
+                           ("True negatives", "tn", "d"),
+                           ("Precision", "precision", "f"),
+                           ("Recall", "recall", "f"),
+                           ("F1-score", "f1", "f"),
+                           ("Accuracy", "accuracy", "f")]:
+        if fmt == "d":
+            print(f"  {name:<22}{a[key]:>14d}{b[key]:>14d}"
+                  f"{a[key]-b[key]:>+12d}")
+        else:
+            print(f"  {name:<22}{a[key]:>14.3f}{b[key]:>14.3f}"
+                  f"{a[key]-b[key]:>+12.3f}")
+
+    print()
+    print("  " + "-" * (W - 4))
+    print("  SAMPLES RECLASSIFIED BY THE LAYER")
+    print("  " + "-" * (W - 4))
+    by_id = {r["sample_id"]: r for r in without_layer}
+    changed = False
+    for r in sorted(with_layer, key=lambda x: x["sample_id"]):
+        o = by_id.get(r["sample_id"])
+        if o and r["alerted"] != o["alerted"]:
+            changed = True
+            direction = "suppressed" if o["alerted"] else "promoted"
+            effect = ("correctly" if
+                      (direction == "suppressed" and r["label"] == "benign") or
+                      (direction == "promoted" and r["label"] == "attack")
+                      else "incorrectly")
+            print(f"    {r['sample_id']:<24}{r['label']:<9}"
+                  f"{o['risk_level']:>8} -> {r['risk_level']:<8} "
+                  f"{effect} {direction}")
+    if not changed:
+        print("    (none)")
+    print()
+    print("=" * W)
+
+
 # ── Entry point ──────────────────────────────────────────────────────
 
 def main():
@@ -223,6 +291,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--captures", default=os.path.join(here, "captures"))
     ap.add_argument("--csv", help="Optional path to write per-sample results")
+    ap.add_argument("--ablation", action="store_true",
+                    help="Also run without the threat-indicator layer and "
+                         "report the difference (the RQ3 experiment)")
     ap.add_argument("--seed", type=int, default=42,
                     help="Baseline generator seed; fixed so scores are reproducible")
     args = ap.parse_args()
@@ -247,6 +318,15 @@ def main():
     m  = label_metrics(results)
     tm = technique_metrics(results)
     report(results, m, tm)
+
+    if args.ablation:
+        samples = []
+        for path in files:
+            with open(path, encoding="utf-8") as fh:
+                samples.append(json.load(fh))
+        without = [evaluate_sample(det, s, use_indicator_layer=False)
+                   for s in samples]
+        ablation_report(results, without)
 
     if args.csv:
         rows = [{**r, "attributed": ";".join(r["attributed"]),
