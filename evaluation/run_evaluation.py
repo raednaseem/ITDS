@@ -39,7 +39,9 @@ import json
 import os
 import sys
 import glob
+import random
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -54,12 +56,22 @@ ACTIONABLE = {"HIGH", "MEDIUM"}
 
 # ── Pipeline ─────────────────────────────────────────────────────────
 
-def build_detector(baseline_days=30):
+def build_detector(baseline_days=30, seed=42):
     """
     Train the detector on the same synthetic baseline the deployed
     system uses, so evaluation reflects the system as it actually runs.
     The synthetic baseline is a documented limitation; see the proposal.
+
+    The generator is SEEDED. Without a fixed seed each run produces a
+    different baseline, the model trains on different data, and anomaly
+    scores shift between runs on identical inputs — observed varying by
+    a factor of three across consecutive runs. Classifications proved
+    stable because the threat-indicator layer dominates, but borderline
+    cases could flip, and unseeded scores cannot be reported as
+    reproducible results.
     """
+    random.seed(seed)
+    np.random.seed(seed)
     logs = generate_logs(days=baseline_days, anomaly_users=[])
     feats = extract_features(logs)
     det = InsiderThreatDetector()
@@ -211,6 +223,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--captures", default=os.path.join(here, "captures"))
     ap.add_argument("--csv", help="Optional path to write per-sample results")
+    ap.add_argument("--seed", type=int, default=42,
+                    help="Baseline generator seed; fixed so scores are reproducible")
     args = ap.parse_args()
 
     files = sorted(glob.glob(os.path.join(args.captures, "*.json")))
@@ -220,8 +234,9 @@ def main():
         print("  python evaluation\\capture_technique.py --technique T1033 --test 1")
         return
 
-    print(f"Loaded {len(files)} capture(s). Training baseline detector...")
-    det = build_detector()
+    print(f"Loaded {len(files)} capture(s). Training baseline detector "
+          f"(seed={args.seed})...")
+    det = build_detector(seed=args.seed)
 
     results = []
     for path in files:
