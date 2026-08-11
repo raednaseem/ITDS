@@ -144,10 +144,17 @@ ACCOUNT_CREATION_PATTERNS = (
     "new-localuser", "add-localgroupmember",
     "adduser", "useradd",
 )
+# T1059 Command and Scripting Interpreter. Covers both encoded/obfuscated
+# invocation and in-memory execution of downloaded code. Note that the
+# alias IEX may appear with or without a space before its argument
+# ("iex(" vs "iex ("), and both forms must be matched — an earlier
+# version matched only the former and missed a live Atomic test.
 ENCODED_COMMAND_PATTERNS = (
     "-enc ", "-encodedcommand", "-e jab", "frombase64string",
-    "-nop -w hidden", "iex(", "invoke-expression",
-)                                          # T1059 Command & Scripting
+    "-nop -w hidden", "-w hidden", "-noprofile -w",
+    "iex(", "iex (", "iex  (", "invoke-expression",
+    "new-object net.webclient", "downloadstring",
+)
 # T1053.005 Scheduled Task. Security Event 4698 requires the "Other
 # Object Access Events" audit subcategory, which is DISABLED by default
 # on Windows 10, so event-based detection is unreliable. Command-line
