@@ -246,16 +246,46 @@ def _has_threat_indicators(row: pd.Series) -> bool:
 
 def _row_to_risk(row: pd.Series) -> str:
     """
-    Map a scored row to a risk level, applying a threat-indicator safety
-    check. A day with a low anomaly score but NO genuine threat indicators
-    is capped at LOW, regardless of statistical deviation from baseline.
+    Map a scored row to a risk level by combining the statistical anomaly
+    score with corroborating threat indicators.
+
+    The two signals answer different questions. The anomaly score measures
+    how far behaviour deviates from the learned baseline; it says nothing
+    about whether that deviation is threatening. A threat indicator
+    identifies a specific adversary behaviour (a credential-dumping tool,
+    log clearing, service installation); it says nothing about how unusual
+    the day was overall. Neither is sufficient alone.
+
+    The indicator layer therefore acts in BOTH directions:
+
+      CAP   — no indicator fired: risk cannot exceed LOW, however extreme
+              the anomaly score. Statistically unusual is not threatening.
+              Evaluation showed an idle endpoint scoring as anomalously as
+              deliberate event-log clearing, so score alone is not a safe
+              basis for escalation.
+
+      FLOOR — an indicator fired: risk is at least MEDIUM, however mild the
+              anomaly score. A confirmed adversary behaviour warrants
+              analyst attention even when the day looks statistically
+              ordinary, which is precisely the case for a low-volume
+              targeted action such as creating a single scheduled task.
+
+    An earlier implementation applied the cap without the floor. That
+    asymmetry meant techniques the system had positively identified were
+    still reported as LOW because their statistical footprint was small,
+    which suppressed genuine detections and understated recall.
     """
     base_risk = _score_to_risk(row.get("anomaly_score", 0))
+    has_indicator = _has_threat_indicators(row)
 
-    # If the model flagged it but there are no real threat indicators,
-    # cap at LOW — it is statistically unusual but not threatening.
-    if base_risk in ("HIGH", "MEDIUM") and not _has_threat_indicators(row):
+    # CAP: statistically unusual, but nothing concrete to act on.
+    if not has_indicator:
         return "LOW"
+
+    # FLOOR: a concrete adversary behaviour was observed. The score may
+    # still raise this to HIGH, but it may not reduce it below MEDIUM.
+    if base_risk == "LOW":
+        return "MEDIUM"
 
     return base_risk
 
