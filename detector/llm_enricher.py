@@ -35,7 +35,16 @@ from detector import mitre_catalogue
 logger = logging.getLogger(__name__)
 
 GROQ_API_URL  = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODEL    = "llama-3.1-8b-instant"
+
+# Groq retires hosted models periodically. llama-3.1-8b-instant was used
+# during initial development but has since been withdrawn from the API,
+# causing every enrichment request to fail with HTTP 404 while the key
+# and network were both healthy. Confirm the current model list with:
+#   curl -s https://api.groq.com/openai/v1/models \
+#        -H "Authorization: Bearer $GROQ_API_KEY"
+# The model must support json_mode, since _build_prompt requires a
+# structured JSON response that _parse_response then validates.
+GROQ_MODEL    = "groq/compound-mini"
 REQUEST_DELAY = 2.0
 
 
@@ -103,8 +112,15 @@ def _enrich_single(row: pd.Series, api_key: str) -> dict:
     payload = json.dumps({
         "model":       GROQ_MODEL,
         "messages":    [{"role": "user", "content": prompt}],
-        "max_tokens":  900,
+        # 900 tokens proved too tight: responses were truncated mid-object
+        # so no closing brace was ever emitted, and _parse_response could
+        # not locate a complete JSON object. Reasoning-capable models made
+        # this worse by consuming the budget before producing any output.
+        "max_tokens":  3000,
         "temperature": 0.1,
+        # Ask the API itself to guarantee syntactically valid JSON rather
+        # than relying solely on the prompt instruction.
+        "response_format": {"type": "json_object"},
     }).encode("utf-8")
 
     req = urllib.request.Request(
