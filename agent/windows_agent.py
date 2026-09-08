@@ -269,9 +269,25 @@ def collect_events(bookmark):
             newest_sec = etime
 
         eid = int(f.get("_EventID", "0"))
-        # Try common username field names
+        # Attribute the event to the ACTOR, not the object acted upon.
+        #
+        # SubjectUserName is the account that performed the action;
+        # TargetUserName is whatever the action was performed against.
+        # For most events these coincide, but for account-management
+        # events they do not, and preferring TargetUserName inverts the
+        # attribution entirely. Executing T1136.001 (net user /add
+        # T1136.001_CMD) writes event 4720 with SubjectUserName=Victim
+        # and TargetUserName=T1136.001_CMD; reading the target first
+        # attributed the account creation to the account that had just
+        # been created rather than to the insider who created it, and
+        # produced spurious one-event users such as "T1136.001_CMD" and
+        # "Users" (a group name from net localgroup) in the dashboard.
+        #
+        # TargetUserName is retained as a fallback for logon events
+        # (4624/4625), where the subject may be a system account and the
+        # target is the account actually authenticating.
         username = ""
-        for key in ("TargetUserName", "SubjectUserName"):
+        for key in ("SubjectUserName", "TargetUserName"):
             username = _clean_username(f.get(key, ""))
             if username:
                 break
