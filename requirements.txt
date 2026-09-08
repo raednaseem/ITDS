@@ -1,5 +1,18 @@
+# Python 3.9 or later.
+#
+# The LLM enrichment layer uses the standard-library urllib rather than
+# the requests package, so no HTTP client dependency is required.
+#
+# NOTE: enrichment also depends on the Groq API and a model that is
+# available at run time. Hosted models are withdrawn periodically —
+# llama-3.1-8b-instant was used during development and has since been
+# retired. The active model is set by GROQ_MODEL in detector/llm_enricher.py.
+# Detection works without the API; only enrichment degrades.
+
 flask>=3.0.0
 pandas>=2.1.0
 numpy>=1.26.0
 scikit-learn>=1.4.0
+
+# Windows endpoint agent only — reads the Sysmon and Security event logs.
 pywin32>=306; sys_platform == "win32"
