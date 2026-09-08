@@ -165,14 +165,30 @@ def risk_dist():
 def user_scores():
     if _scored.empty:
         return jsonify({"labels": [], "values": []})
-    avg = (
-        _scored.groupby("username")["anomaly_score"]
-               .mean()
-               .sort_values()
-    )
+
+    # Report each user's WORST day, not their average.
+    #
+    # Averaging hides incidents: a user with twenty-one clean baseline
+    # days and one severe attack day averaged to +0.118 and rendered as
+    # the most normal user on the dashboard, despite that single day
+    # scoring -0.345 and raising a HIGH alert. For an analyst-facing
+    # view the relevant question is the most anomalous behaviour a user
+    # exhibited, not their typical behaviour, so the minimum (most
+    # negative) score is used.
+    # Take each user's single most anomalous day, and report the risk
+    # level the system actually assigned to that day — not a level
+    # re-derived from the score. The two differ whenever the
+    # threat-indicator layer caps a statistically unusual day at LOW,
+    # which is the normal case for baseline users. Colouring the chart
+    # from the raw score alone made the dashboard contradict itself:
+    # a user could appear red while the alert counters correctly
+    # showed zero alerts.
+    idx = _scored.groupby("username")["anomaly_score"].idxmin()
+    worst = _scored.loc[idx].sort_values("anomaly_score")
     return jsonify({
-        "labels": avg.index.tolist(),
-        "values": avg.round(4).tolist(),
+        "labels": worst["username"].tolist(),
+        "values": worst["anomaly_score"].round(4).tolist(),
+        "risk":   worst["risk_level"].astype(str).tolist(),
     })
 
 
