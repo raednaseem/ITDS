@@ -48,6 +48,31 @@ GROQ_MODEL    = "groq/compound-mini"
 REQUEST_DELAY = 2.0
 
 
+# Cache of previously enriched alerts, keyed by a fingerprint of the
+# evidence that would change the narrative. The live processor re-runs
+# the whole pipeline whenever a single new event arrives, so without
+# this every 15-second cycle issued a fresh API call for an alert whose
+# content had not changed — exhausting the daily token allowance during
+# testing. Enrichment is only re-requested when the underlying evidence
+# actually differs.
+_ENRICHMENT_CACHE = {}
+
+# Feature values that materially change what the LLM would say. A change
+# in anomaly score alone does not warrant re-enrichment; a change in
+# which indicators fired does.
+_CACHE_FIELDS = (
+    "username", "risk_level", "suspicious_process_count", "recon_burst",
+    "recon_techniques", "log_clearing", "account_creation",
+    "encoded_command", "ingress_transfer", "scheduled_tasks_created",
+    "services_installed", "failed_login_count", "unique_computers",
+)
+
+
+def _cache_key(row) -> str:
+    """Fingerprint an alert by the evidence that drives its narrative."""
+    return "|".join(f"{f}={row.get(f, '')}" for f in _CACHE_FIELDS)
+
+
 def enrich_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
     if alerts.empty:
         return alerts
@@ -59,6 +84,12 @@ def enrich_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
         print("  [LLM] Get a free key at https://console.groq.com\n")
         return _add_fallback_columns(alerts, "GROQ_API_KEY not configured.")
 
+    # Skip the connection probe entirely when every alert is already
+    # cached — the probe is itself a billable API call.
+    if all(_cache_key(r) in _ENRICHMENT_CACHE for _, r in alerts.iterrows()):
+        return pd.DataFrame([{**r.to_dict(), **_ENRICHMENT_CACHE[_cache_key(r)]}
+                             for _, r in alerts.iterrows()])
+
     if not _test_connection(api_key):
         return _add_fallback_columns(alerts, "Groq API unreachable — check key.")
 
@@ -66,10 +97,20 @@ def enrich_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
     print(f"  [LLM] Enriching {len(alerts)} alert(s) with MITRE ATT&CK mapping ...\n")
 
     enriched_rows = []
+    api_calls = 0
     for i, (_, row) in enumerate(alerts.iterrows(), 1):
+        key = _cache_key(row)
+        if key in _ENRICHMENT_CACHE:
+            print(f"  [LLM] Alert {i}/{len(alerts)} — {row['username']} "
+                  f"[{row['risk_level']}] (cached, evidence unchanged)")
+            enriched_rows.append({**row.to_dict(), **_ENRICHMENT_CACHE[key]})
+            continue
+
         print(f"  [LLM] Alert {i}/{len(alerts)} — {row['username']} [{row['risk_level']}]")
         result = _enrich_single(row, api_key)
+        _ENRICHMENT_CACHE[key] = result
         enriched_rows.append({**row.to_dict(), **result})
+        api_calls += 1
         if i < len(alerts):
             time.sleep(REQUEST_DELAY)
 

@@ -139,8 +139,19 @@ LOG_CLEARING_PATTERNS = (
 # T1136 Create Account. Must require an explicit creation verb: a bare
 # "net user" merely LISTS accounts and is Discovery (T1087), not
 # Persistence. Matching it here produced false account-creation signals.
+# T1136 Create Account. Patterns must require an explicit creation verb.
+# A bare "/add" was previously included and matched any command line
+# containing those four characters anywhere. During live testing it fired
+# on Microsoft's own OneDrive updater —
+#   OneDriveSetup.exe /update /restart /updateSource:ODSU /peruser
+#   /childprocess /extractFilesWithLessThreadCount /renameReplaceOneDriveExe ...
+# — producing a false account-creation signal from entirely routine
+# software maintenance. The remaining patterns are specific enough to
+# require the account-management command itself, and still match the
+# T1136.001 Atomic test.
 ACCOUNT_CREATION_PATTERNS = (
-    "net user /add", "/add", "net localgroup administrators /add",
+    "net user /add", "net localgroup administrators /add",
+    "net localgroup administrators", "net user /ad",
     "new-localuser", "add-localgroupmember",
     "adduser", "useradd",
 )
