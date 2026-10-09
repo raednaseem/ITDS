@@ -26,6 +26,8 @@
     .header-right{display:flex;align-items:center;gap:20px}
     .llm-badge{font-family:var(--font-mono);font-size:10px;letter-spacing:1px;padding:4px 10px;border-radius:4px;background:rgba(0,212,255,0.1);color:var(--accent);border:1px solid rgba(0,212,255,0.3)}
     .header-status{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+    .logout-btn{font-family:var(--font-mono);font-size:10px;letter-spacing:1px;padding:4px 10px;border-radius:4px;color:var(--muted);border:1px solid var(--border);text-decoration:none;transition:color .2s,border-color .2s}
+    .logout-btn:hover{color:var(--accent);border-color:rgba(0,212,255,0.5)}
     .pulse{width:8px;height:8px;border-radius:50%;background:#00ff88;animation:pulse 2s infinite}
     @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,255,136,0.4)}50%{opacity:0.7;box-shadow:0 0 0 6px rgba(0,255,136,0)}}
     /* Tabs */
@@ -159,6 +161,7 @@
   <div class="header-right">
     <span class="llm-badge">⚡ LLM ENRICHED</span>
     <div class="header-status"><div class="pulse"></div><span>ANALYSIS COMPLETE</span></div>
+    <a class="logout-btn" href="/logout">LOG OUT</a>
   </div>
 </header>
 

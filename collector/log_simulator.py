@@ -30,13 +30,6 @@ logger = logging.getLogger(__name__)
 
 USERS = ["Victim", "alice", "bob", "charlie", "dave"]
 
-COMPUTERS = [
-    "DESKTOP-6SSLK6R",   # Victim's real machine hostname
-    "WKSTN-ALICE",
-    "WKSTN-BOB",
-    "WKSTN-CHARLIE",
-    "WKSTN-DAVE",
-]
 
 # Processes Victim normally runs — deliberately narrow and predictable
 VICTIM_NORMAL_PROCESSES = [
@@ -62,23 +55,18 @@ NORMAL_PROCESSES = VICTIM_NORMAL_PROCESSES + [
 ]
 
 
-def generate_logs(days: int = 30, anomaly_users=None) -> pd.DataFrame:
+def generate_logs(days: int = 30) -> pd.DataFrame:
     """
-    Generate synthetic event log data.
+    Generate a clean synthetic baseline of normal activity.
+
+    No attack behaviour is generated: all attack activity in this project
+    comes from techniques genuinely executed on the Windows endpoint.
 
     Parameters
     ----------
-    days         : int   Days of history to generate
-    anomaly_users: list  Users to inject threat behaviour into (last 3 days)
-                        Pass [] for clean baseline (no attacks)
+    days : int   Days of history to generate
     """
-    if anomaly_users is None:
-        anomaly_users = []
-
-    logger.info(
-        f"Generating {days} days of logs for {len(USERS)} users "
-        f"(threat actors: {anomaly_users if anomaly_users else 'none'}) ..."
-    )
+    logger.info(f"Generating {days} days of logs for {len(USERS)} users ...")
 
     all_events = []
     start_date = datetime.now() - timedelta(days=days)
@@ -89,7 +77,6 @@ def generate_logs(days: int = 30, anomaly_users=None) -> pd.DataFrame:
                 username=user,
                 start_date=start_date,
                 days=days,
-                is_threat=user in anomaly_users,
             )
         )
 
@@ -106,10 +93,8 @@ def _generate_user_events(
     username: str,
     start_date: datetime,
     days: int,
-    is_threat: bool,
 ) -> list:
     events = []
-    anomaly_start = datetime.now() - timedelta(days=3)
 
     for day_offset in range(days):
         day = start_date + timedelta(days=day_offset)
@@ -118,9 +103,7 @@ def _generate_user_events(
         if day.weekday() >= 5:
             continue
 
-        inject = is_threat and day >= anomaly_start
-
-        if username == "Victim" and not inject:
+        if username == "Victim":
             # Victim has VERY consistent normal behaviour
             # Always logs in at exactly 09:00, logs off at 17:30
             login_hour   = 9

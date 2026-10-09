@@ -36,15 +36,22 @@ logger = logging.getLogger(__name__)
 
 GROQ_API_URL  = "https://api.groq.com/openai/v1/chat/completions"
 
-# Groq retires hosted models periodically. llama-3.1-8b-instant was used
-# during initial development but has since been withdrawn from the API,
-# causing every enrichment request to fail with HTTP 404 while the key
-# and network were both healthy. Confirm the current model list with:
+# Groq retires hosted models periodically, so the model has changed during
+# the project:
+#   - llama-3.1-8b-instant  original; withdrawn from the API (HTTP 404)
+#   - openai/gpt-oss-20b    trialled; replies truncated at 900 tokens
+#   - groq/compound-mini    used for live testing; decommissioned
+#                           21 September 2026
+#   - openai/gpt-oss-120b   current; Groq's recommended production
+#                           replacement
+# gpt-oss-120b is a reasoning model, so max_tokens in _enrich_single is
+# set high enough for its reasoning plus the JSON answer.
+# Confirm the current model list with:
 #   curl -s https://api.groq.com/openai/v1/models \
 #        -H "Authorization: Bearer $GROQ_API_KEY"
 # The model must support json_mode, since _build_prompt requires a
 # structured JSON response that _parse_response then validates.
-GROQ_MODEL    = "groq/compound-mini"
+GROQ_MODEL    = "openai/gpt-oss-120b"
 REQUEST_DELAY = 2.0
 
 
@@ -97,7 +104,6 @@ def enrich_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
     print(f"  [LLM] Enriching {len(alerts)} alert(s) with MITRE ATT&CK mapping ...\n")
 
     enriched_rows = []
-    api_calls = 0
     for i, (_, row) in enumerate(alerts.iterrows(), 1):
         key = _cache_key(row)
         if key in _ENRICHMENT_CACHE:
@@ -110,7 +116,6 @@ def enrich_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
         result = _enrich_single(row, api_key)
         _ENRICHMENT_CACHE[key] = result
         enriched_rows.append({**row.to_dict(), **result})
-        api_calls += 1
         if i < len(alerts):
             time.sleep(REQUEST_DELAY)
 

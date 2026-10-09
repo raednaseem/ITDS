@@ -27,7 +27,6 @@ insider_threat_detector/
 ├── requirements.txt
 │
 ├── collector/
-│   ├── windows_collector.py       ← Reads live Windows Event Logs
 │   └── log_simulator.py           ← Generates synthetic data for demo
 │
 ├── processor/
@@ -82,9 +81,6 @@ endpoint agent every 15 seconds. All attack activity therefore comes from
 techniques genuinely executed on the instrumented endpoint, not from
 simulation.
 
-To generate simulated threat behaviour instead — injected into the final
-three days for the Victim account — use `--mode simulate`.
-
 ---
 
 ## Running Modes
@@ -92,8 +88,6 @@ three days for the Victim account — use `--mode simulate`.
 | Mode | Command | Description |
 |------|---------|-------------|
 | Demo | `python main.py --mode demo` | Clean baseline + live agent ingestion |
-| Simulate | `python main.py --mode simulate` | Synthetic threat behaviour, no endpoint needed |
-| CSV | `python main.py --mode csv --csv logs.csv` | Analyse exported logs |
 
 ### Live telemetry (Windows endpoint)
 
@@ -172,7 +166,6 @@ lines and supplied to the model alongside the above:
 | `logs.csv` | Raw events (synthetic baseline; live agent events are held in memory) |
 | `scored_features.csv` | All features with anomaly scores |
 | `alerts.csv` | HIGH and MEDIUM risk alerts only |
-| `model.pkl` | Serialised trained model |
 
 ---
 
