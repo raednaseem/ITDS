@@ -49,7 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from collector.log_simulator import generate_logs           # noqa: E402
 from processor.feature_extractor import extract_features    # noqa: E402
 from detector.anomaly_detector import (                     # noqa: E402
-    InsiderThreatDetector, _score_to_risk, _row_to_risk)
+    InsiderThreatDetector, _score_to_risk)
 from detector import mitre_catalogue                        # noqa: E402
 
 ACTIONABLE = {"HIGH", "MEDIUM"}
@@ -73,7 +73,7 @@ def build_detector(baseline_days=30, seed=42):
     """
     random.seed(seed)
     np.random.seed(seed)
-    logs = generate_logs(days=baseline_days, anomaly_users=[])
+    logs = generate_logs(days=baseline_days)
     feats = extract_features(logs)
     det = InsiderThreatDetector()
     det.train(feats)

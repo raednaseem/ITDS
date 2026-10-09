@@ -2,25 +2,6 @@
 #  Insider Threat Detection System — Configuration
 # ============================================================
 
-# ── Windows Event Log Settings ───────────────────────────────
-EVENT_LOG_NAME   = "Security"
-SYSMON_LOG_NAME  = "Microsoft-Windows-Sysmon/Operational"
-
-# Event IDs the collector monitors
-MONITORED_EVENT_IDS = {
-    4624: "Successful Logon",
-    4625: "Failed Logon",
-    4634: "Logoff",
-    4648: "Logon with Explicit Credentials",
-    4688: "Process Created",
-    4689: "Process Terminated",
-    4698: "Scheduled Task Created",
-    4720: "User Account Created",
-    4732: "User Added to Security Group",
-    4756: "User Added to Universal Security Group",
-    7045: "New Service Installed",
-}
-
 # ── Behaviour Analysis ───────────────────────────────────────
 FEATURE_WINDOW_HOURS = None   # None = daily windows; set int for hourly
 
@@ -44,7 +25,6 @@ DEBUG_MODE     = False
 
 # ── Storage Paths ────────────────────────────────────────────
 DATA_DIR      = "data"
-MODEL_PATH    = "data/model.pkl"
 LOGS_PATH     = "data/logs.csv"
 ALERTS_PATH   = "data/alerts.csv"
 SCORED_PATH   = "data/scored_features.csv"

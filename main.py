@@ -5,11 +5,9 @@ Entry point for the Insider Threat Detection System.
 
 USAGE
 ─────
-  Demo mode — for viva (loads baseline + receives live attacks):
+  Loads the synthetic baseline, then receives live events from the
+  Windows endpoint agent:
       python3 main.py --mode demo
-
-  Simulate mode — shows full 30 days including attacks:
-      python3 main.py --mode simulate
 """
 
 import argparse
@@ -23,7 +21,6 @@ import pandas as pd
 
 import config
 from collector.log_simulator     import generate_logs
-from collector.windows_collector import load_logs_from_csv
 from processor.feature_extractor import extract_features
 from detector.anomaly_detector   import InsiderThreatDetector, generate_alerts
 from detector.llm_enricher       import enrich_alerts
@@ -63,7 +60,6 @@ def run_pipeline(logs: pd.DataFrame, label: str = "") -> tuple:
     os.makedirs(config.DATA_DIR, exist_ok=True)
     scored.to_csv(config.SCORED_PATH, index=False)
     alerts.to_csv(config.ALERTS_PATH, index=False)
-    detector.save(config.MODEL_PATH)
 
     _print_summary(scored, alerts)
     return features, scored, alerts
@@ -142,7 +138,7 @@ def mode_demo(args) -> None:
 
     # Generate 30 days of clean baseline — NO attacks at all
     logger.info("Generating 30-day clean baseline ...")
-    baseline = generate_logs(days=30, anomaly_users=[])
+    baseline = generate_logs(days=30)
     os.makedirs(config.DATA_DIR, exist_ok=True)
     baseline.to_csv(config.LOGS_PATH, index=False)
     logger.info(
@@ -194,47 +190,6 @@ def mode_demo(args) -> None:
     dashboard_app.run(port=args.port)
 
 
-# ── Simulate mode ─────────────────────────────────────────────
-
-def mode_simulate(args) -> None:
-    """
-    SIMULATE MODE
-    ─────────────
-    Generates full 30-day story with Victim as insider threat.
-    Days 1-27: Normal activity
-    Days 28-30: Attack behaviour (off-hours, suspicious tools, failed logins)
-    Use this to show the complete detection story without needing live attacks.
-    """
-    logger.info("MODE: simulate  (full 30-day story with Victim as threat)")
-
-    logs = generate_logs(days=30, anomaly_users=["Victim"])
-    os.makedirs(config.DATA_DIR, exist_ok=True)
-    logs.to_csv(config.LOGS_PATH, index=False)
-
-    features, scored, alerts = run_pipeline(logs)
-    if scored.empty:
-        logger.error("Pipeline produced no results.")
-        sys.exit(1)
-
-    print(f"\n  Dashboard → http://0.0.0.0:{args.port}")
-    print("  Press Ctrl+C to stop.\n")
-    dashboard_app.set_data(alerts, features, scored, raw_logs=logs)
-    dashboard_app.run(port=args.port)
-
-
-# ── CSV mode ──────────────────────────────────────────────────
-
-def mode_csv(args) -> None:
-    if not args.csv:
-        logger.error("--csv PATH is required")
-        sys.exit(1)
-    logs = load_logs_from_csv(args.csv)
-    features, scored, alerts = run_pipeline(logs)
-    dashboard_app.set_data(alerts, features, scored)
-    print(f"\n  Dashboard → http://0.0.0.0:{args.port}\n")
-    dashboard_app.run(port=args.port)
-
-
 # ── Entry point ───────────────────────────────────────────────
 
 def main() -> None:
@@ -243,15 +198,10 @@ def main() -> None:
     )
     parser.add_argument(
         "--mode",
-        choices=["demo", "simulate", "csv"],
+        choices=["demo"],
         default="demo",
-        help=(
-            "demo     = 30-day baseline + live agent (use for viva)\n"
-            "simulate = full 30-day story with attacks already included\n"
-            "csv      = analyse exported log file"
-        ),
+        help="demo = 30-day baseline + live agent",
     )
-    parser.add_argument("--csv", type=str, metavar="PATH")
     parser.add_argument(
         "--port", type=int, default=config.DASHBOARD_PORT,
         help=f"Dashboard port (default: {config.DASHBOARD_PORT})",
@@ -260,9 +210,7 @@ def main() -> None:
 
     _banner()
 
-    if   args.mode == "demo":     mode_demo(args)
-    elif args.mode == "simulate": mode_simulate(args)
-    elif args.mode == "csv":      mode_csv(args)
+    mode_demo(args)
 
 
 def _banner() -> None:

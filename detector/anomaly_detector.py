@@ -30,10 +30,8 @@ PIPELINE
 
 import logging
 import os
-import pickle
 import sys
 
-import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
 from sklearn.pipeline import Pipeline
@@ -77,7 +75,6 @@ class InsiderThreatDetector:
     detector.train(features_df)          # learn "normal" behaviour
     scored   = detector.score(new_df)    # flag anomalies
     alerts   = generate_alerts(scored)   # filter to HIGH / MEDIUM only
-    detector.save("data/model.pkl")      # persist for later use
     """
 
     def __init__(self):
@@ -162,22 +159,6 @@ class InsiderThreatDetector:
             f"{n_anomalies} anomalies detected."
         )
         return out
-
-    # ── Persistence ──────────────────────────────────────────
-
-    def save(self, path: str) -> None:
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        with open(path, "wb") as fh:
-            pickle.dump(self, fh)
-        logger.info(f"Model saved → {path}")
-
-    @classmethod
-    def load(cls, path: str) -> "InsiderThreatDetector":
-        with open(path, "rb") as fh:
-            obj = pickle.load(fh)
-        logger.info(f"Model loaded ← {path}")
-        return obj
-
 
 # ── Alert generation ─────────────────────────────────────────
 

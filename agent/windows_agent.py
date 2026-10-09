@@ -67,13 +67,6 @@ SECURITY_EVENT_IDS = {4624, 4625, 4634, 4648, 4688, 4689, 4698, 4720, 4732, 7045
 # evidence. Collecting less here makes detection more reliable, not less.
 SYSMON_EVENT_IDS = {1}
 
-# Suspicious process names (for logging/awareness — detection is server-side)
-SUSPICIOUS = {
-    "mimikatz.exe", "procdump.exe", "gsecdump.exe", "psexec.exe",
-    "reg.exe", "powershell.exe", "cmd.exe", "rundll32.exe",
-    "schtasks.exe", "net.exe", "whoami.exe", "systeminfo.exe",
-}
-
 
 def load_bookmark():
     if os.path.exists(BOOKMARK_FILE):

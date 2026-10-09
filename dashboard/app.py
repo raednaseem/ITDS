@@ -118,14 +118,6 @@ def ingest():
         return jsonify({"status": "error", "message": str(e)}), 400
 
 
-@app.route("/api/live_status")
-def live_status():
-    return jsonify({
-        "live_events": len(_live_logs),
-        "live_users":  int(_live_logs["username"].nunique()) if not _live_logs.empty else 0,
-    })
-
-
 # ── Dashboard API ─────────────────────────────────────────────
 
 @app.route("/api/summary")
@@ -305,27 +297,6 @@ def user_activity(username: str, date: str):
         "total_events": len(day_data),
         "events":    events[:100],  # cap at 100 for display
         "alert":     alert_info,
-    })
-
-
-@app.route("/api/user/<username>")
-def user_detail(username: str):
-    if _scored.empty:
-        return jsonify([])
-    ud = _scored[_scored["username"] == username]
-    if ud.empty:
-        return jsonify({"error": "User not found"}), 404
-    return jsonify(_safe_records(ud))
-
-
-@app.route("/api/threat_categories")
-def threat_categories():
-    if _alerts.empty or "llm_threat_category" not in _alerts.columns:
-        return jsonify({"labels": [], "values": []})
-    counts = _alerts["llm_threat_category"].value_counts()
-    return jsonify({
-        "labels": counts.index.tolist(),
-        "values": counts.tolist(),
     })
 
 
