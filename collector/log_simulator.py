@@ -55,7 +55,7 @@ NORMAL_PROCESSES = VICTIM_NORMAL_PROCESSES + [
 ]
 
 
-def generate_logs(days: int = 30) -> pd.DataFrame:
+def generate_logs(days: int = 30, as_of: datetime = None) -> pd.DataFrame:
     """
     Generate a clean synthetic baseline of normal activity.
 
@@ -64,12 +64,17 @@ def generate_logs(days: int = 30) -> pd.DataFrame:
 
     Parameters
     ----------
-    days : int   Days of history to generate
+    days  : int       Days of history to generate
+    as_of : datetime  Reference date; the baseline covers the `days`
+                      before it. Defaults to now (the live system).
+                      Evaluation passes a fixed date so the baseline is
+                      identical whenever it is run.
     """
     logger.info(f"Generating {days} days of logs for {len(USERS)} users ...")
 
     all_events = []
-    start_date = datetime.now() - timedelta(days=days)
+    reference = as_of if as_of is not None else datetime.now()
+    start_date = reference - timedelta(days=days)
 
     for user in USERS:
         all_events.extend(

@@ -257,6 +257,12 @@ def _row_to_risk(row: pd.Series) -> str:
     which suppressed genuine detections and understated recall.
     """
     base_risk = _score_to_risk(row.get("anomaly_score", 0))
+
+    # Ablation switch: when the indicator layer is disabled, the anomaly
+    # score alone decides risk (no CAP, no FLOOR).
+    if not config.USE_THREAT_INDICATORS:
+        return base_risk
+
     has_indicator = _has_threat_indicators(row)
 
     # CAP: statistically unusual, but nothing concrete to act on.
