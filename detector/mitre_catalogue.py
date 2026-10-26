@@ -1,29 +1,3 @@
-"""
-detector/mitre_catalogue.py
-────────────────────────────
-Verified MITRE ATT&CK reference data.
-
-WHY THIS EXISTS
-───────────────
-Technique metadata (IDs, official names, tactics, URLs) is reference
-data, not something a language model should recall from memory. Small
-models exhibit unreliable recall over large taxonomies — during testing
-llama-3.1-8b-instant labelled T1057 as "Network Service Scanning"
-(it is Process Discovery) and assigned the Discovery tactic techniques
-to "Reconnaissance" (a PRE-ATT&CK tactic).
-
-Supplying verified metadata at inference time and letting the model
-reason over it — rather than recall it — is standard retrieval-augmented
-generation practice, and mirrors how commercial SIEM/EDR platforms ship
-a local ATT&CK reference set rather than deriving it at runtime.
-
-The catalogue is DECLARATIVE: extending technique coverage means adding
-data here, not writing detection logic.
-
-Source: https://attack.mitre.org (Enterprise ATT&CK)
-"""
-
-# ── Technique reference data ─────────────────────────────────────
 CATALOGUE = {
     "T1003": {
         "name": "OS Credential Dumping",
@@ -137,18 +111,8 @@ CATALOGUE = {
 }
 
 
-# ── Indicator → candidate technique mapping ──────────────────────
-# Which techniques become CANDIDATES when a given detector indicator
-# fires. The LLM decides which candidates genuinely apply and explains
-# why — this only constrains it to verified, plausible options rather
-# than allowing free recall from parametric memory.
 INDICATOR_CANDIDATES = {
     "suspicious_process_count": ["T1003", "T1003.001"],
-    # NOTE: recon techniques are NOT listed here. They are resolved from
-    # the 'recon_techniques' field, which records only those techniques
-    # whose commands were actually observed. Attributing all Discovery
-    # techniques whenever a burst fires would claim behaviour that did
-    # not occur — see candidates_for().
     "log_clearing":             ["T1070.001"],
     "account_creation":         ["T1136.001"],
     "encoded_command":          ["T1059.001"],
@@ -159,7 +123,6 @@ INDICATOR_CANDIDATES = {
     "unique_computers":         ["T1021"],
 }
 
-# Threshold above which an indicator is considered to have fired.
 INDICATOR_THRESHOLDS = {
     "suspicious_process_count": 0,
     "log_clearing":             0,
@@ -174,18 +137,12 @@ INDICATOR_THRESHOLDS = {
 
 
 def url_for(technique_id: str) -> str:
-    """Build the canonical MITRE ATT&CK URL for a technique ID."""
     return f"https://attack.mitre.org/techniques/{technique_id.replace('.', '/')}/"
 
 
 def candidates_for(row) -> list:
-    """
-    Return verified technique entries for every indicator that fired
-    on this alert row. Output feeds the LLM prompt as grounded facts.
-    """
     seen, out = set(), []
 
-    # Recon techniques evidenced by the specific commands observed.
     recon_field = str(row.get("recon_techniques", "") or "")
     for tid in [t.strip() for t in recon_field.split(",") if t.strip()]:
         if tid in seen or tid not in CATALOGUE:

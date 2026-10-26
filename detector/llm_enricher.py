@@ -1,25 +1,3 @@
-"""
-detector/llm_enricher.py
-─────────────────────────
-Uses Groq API (free tier) for LLM alert enrichment with detailed
-MITRE ATT&CK technique information.
-
-WHY GROQ?
-─────────
-- Free tier: 14,400 requests/day
-- No quota issues
-- Very fast responses (sub-second)
-
-HOW TO GET A FREE API KEY
-──────────────────────────
-  1. Go to https://console.groq.com
-  2. Sign up with Google or email
-  3. Click API Keys -> Create API Key
-  4. Set environment variable:
-     Linux:   export GROQ_API_KEY="your-key-here"
-     Windows: setx GROQ_API_KEY "your-key-here"
-"""
-
 import json
 import logging
 import os
@@ -36,37 +14,12 @@ logger = logging.getLogger(__name__)
 
 GROQ_API_URL  = "https://api.groq.com/openai/v1/chat/completions"
 
-# Groq retires hosted models periodically, so the model has changed during
-# the project:
-#   - llama-3.1-8b-instant  original; withdrawn from the API (HTTP 404)
-#   - openai/gpt-oss-20b    trialled; replies truncated at 900 tokens
-#   - groq/compound-mini    used for live testing; decommissioned
-#                           21 September 2026
-#   - openai/gpt-oss-120b   current; Groq's recommended production
-#                           replacement
-# gpt-oss-120b is a reasoning model, so max_tokens in _enrich_single is
-# set high enough for its reasoning plus the JSON answer.
-# Confirm the current model list with:
-#   curl -s https://api.groq.com/openai/v1/models \
-#        -H "Authorization: Bearer $GROQ_API_KEY"
-# The model must support json_mode, since _build_prompt requires a
-# structured JSON response that _parse_response then validates.
 GROQ_MODEL    = "openai/gpt-oss-120b"
 REQUEST_DELAY = 2.0
 
 
-# Cache of previously enriched alerts, keyed by a fingerprint of the
-# evidence that would change the narrative. The live processor re-runs
-# the whole pipeline whenever a single new event arrives, so without
-# this every 15-second cycle issued a fresh API call for an alert whose
-# content had not changed — exhausting the daily token allowance during
-# testing. Enrichment is only re-requested when the underlying evidence
-# actually differs.
 _ENRICHMENT_CACHE = {}
 
-# Feature values that materially change what the LLM would say. A change
-# in anomaly score alone does not warrant re-enrichment; a change in
-# which indicators fired does.
 _CACHE_FIELDS = (
     "username", "risk_level", "suspicious_process_count", "recon_burst",
     "recon_techniques", "log_clearing", "account_creation",
@@ -76,7 +29,6 @@ _CACHE_FIELDS = (
 
 
 def _cache_key(row) -> str:
-    """Fingerprint an alert by the evidence that drives its narrative."""
     return "|".join(f"{f}={row.get(f, '')}" for f in _CACHE_FIELDS)
 
 
@@ -91,8 +43,6 @@ def enrich_alerts(alerts: pd.DataFrame) -> pd.DataFrame:
         print("  [LLM] Get a free key at https://console.groq.com\n")
         return _add_fallback_columns(alerts, "GROQ_API_KEY not configured.")
 
-    # Skip the connection probe entirely when every alert is already
-    # cached — the probe is itself a billable API call.
     if all(_cache_key(r) in _ENRICHMENT_CACHE for _, r in alerts.iterrows()):
         return pd.DataFrame([{**r.to_dict(), **_ENRICHMENT_CACHE[_cache_key(r)]}
                              for _, r in alerts.iterrows()])
@@ -158,14 +108,8 @@ def _enrich_single(row: pd.Series, api_key: str) -> dict:
     payload = json.dumps({
         "model":       GROQ_MODEL,
         "messages":    [{"role": "user", "content": prompt}],
-        # 900 tokens proved too tight: responses were truncated mid-object
-        # so no closing brace was ever emitted, and _parse_response could
-        # not locate a complete JSON object. Reasoning-capable models made
-        # this worse by consuming the budget before producing any output.
         "max_tokens":  3000,
         "temperature": 0.1,
-        # Ask the API itself to guarantee syntactically valid JSON rather
-        # than relying solely on the prompt instruction.
         "response_format": {"type": "json_object"},
     }).encode("utf-8")
 
@@ -195,10 +139,6 @@ def _enrich_single(row: pd.Series, api_key: str) -> dict:
 
 
 def _build_prompt(row: pd.Series) -> str:
-    """
-    Build a detailed SOC analyst prompt that requests rich MITRE ATT&CK
-    technique information including tactic, description, and URL.
-    """
     susp      = int(row.get("suspicious_process_count", 0))
     tasks     = int(row.get("scheduled_tasks_created", 0))
     off_ratio = float(row.get("off_hours_ratio", 0))
@@ -207,8 +147,6 @@ def _build_prompt(row: pd.Series) -> str:
     processes = int(row.get("process_count", 0))
     score     = float(row.get("anomaly_score", 0))
 
-    # Verified technique metadata for indicators that actually fired.
-    # Supplied as grounded facts rather than relying on model recall.
     candidates = mitre_catalogue.candidates_for(row)
     if candidates:
         candidate_block = "\n".join(
@@ -287,7 +225,6 @@ Required JSON format (return exactly this structure):
 
 
 def _parse_response(raw: str, row: pd.Series) -> dict:
-    """Robustly parse Groq JSON response."""
     try:
         clean = raw.strip()
         clean = re.sub(r'```[\w]*', '', clean).replace('```', '').strip()
@@ -299,18 +236,10 @@ def _parse_response(raw: str, row: pd.Series) -> dict:
 
         parsed = json.loads(clean[start:end])
 
-        # Validate confidence
         conf = parsed.get("confidence", "MEDIUM")
         if conf not in ("HIGH", "MEDIUM", "LOW"):
             conf = "MEDIUM"
 
-        # ── Validate techniques against the verified catalogue ────
-        # The model is instructed to copy metadata exactly and to select
-        # only from supplied candidates, but instruction-following is not
-        # guaranteed. This enforces it: any technique the detector did not
-        # actually justify is dropped, and all metadata is overwritten from
-        # the catalogue so displayed names, tactics and URLs are always
-        # correct regardless of what the model returned.
         allowed = {t["id"]: t for t in mitre_catalogue.candidates_for(row)}
         techniques, dropped = [], []
 
@@ -326,7 +255,6 @@ def _parse_response(raw: str, row: pd.Series) -> dict:
                 "tactic":      verified["tactic"],
                 "description": verified["description"],
                 "url":         verified["url"],
-                # Only the reasoning is the model's own contribution
                 "relevance":   t.get("relevance", ""),
             })
 
