@@ -1,33 +1,3 @@
-"""
-detector/anomaly_detector.py
-─────────────────────────────
-Unsupervised anomaly detection using Isolation Forest.
-
-WHY ISOLATION FOREST?
-─────────────────────
-Insider threat detection is fundamentally an anomaly detection problem:
-  • We usually have NO labelled data ("this user was a threat").
-  • The anomalies are rare — contamination_rate ≈ 1–10 %.
-  • The feature space is moderately high-dimensional (13 features).
-
-Isolation Forest isolates anomalies by randomly partitioning the data.
-Anomalous points (rare, distinctive behaviour) require fewer partitions
-to isolate — hence a lower decision_function score.
-
-Score interpretation
-────────────────────
-  score > −0.05   →  LOW    (normal behaviour)
-  score ≤ −0.05   →  MEDIUM (warrants monitoring)
-  score ≤ −0.15   →  HIGH   (strong anomaly — investigate now)
-
-PIPELINE
-────────
-  StandardScaler → IsolationForest
-  StandardScaler z-scores each feature so that login_count (0–30)
-  and off_hours_ratio (0–1) are on the same scale before the
-  Isolation Forest sees them.
-"""
-
 import logging
 import os
 import sys
@@ -66,16 +36,6 @@ FEATURE_COLUMNS = [
 
 
 class InsiderThreatDetector:
-    """
-    Wraps a scikit-learn Pipeline (StandardScaler + IsolationForest).
-
-    Usage
-    -----
-    detector = InsiderThreatDetector()
-    detector.train(features_df)          # learn "normal" behaviour
-    scored   = detector.score(new_df)    # flag anomalies
-    alerts   = generate_alerts(scored)   # filter to HIGH / MEDIUM only
-    """
 
     def __init__(self):
         self.pipeline = Pipeline([
@@ -93,15 +53,7 @@ class InsiderThreatDetector:
     # ── Training ─────────────────────────────────────────────
 
     def train(self, features: pd.DataFrame) -> None:
-        """
-        Fit the model on historical feature data.
-        The more history (days × users) the better the baseline.
 
-        Parameters
-        ----------
-        features : pd.DataFrame
-            Output of feature_extractor.extract_features().
-        """
         if features.empty:
             raise ValueError("Cannot train on an empty features DataFrame.")
 
@@ -120,15 +72,7 @@ class InsiderThreatDetector:
     # ── Scoring ──────────────────────────────────────────────
 
     def score(self, features: pd.DataFrame) -> pd.DataFrame:
-        """
-        Score a features DataFrame and attach anomaly metadata.
-
-        Returns the same DataFrame with three extra columns:
-            anomaly_score  — raw Isolation Forest decision score
-                             (more negative = more anomalous)
-            is_anomaly     — bool  (True if score < threshold)
-            risk_level     — "HIGH" | "MEDIUM" | "LOW"
-        """
+   
         if not self.is_trained:
             raise RuntimeError(
                 "Model not trained.  Call detector.train(features) first."
@@ -147,10 +91,7 @@ class InsiderThreatDetector:
         out = features.copy()
         out["anomaly_score"] = scores.round(5)
         out["is_anomaly"]    = (predictions == -1)
-        # Apply risk level per-row so we can override to LOW when there
-        # are no genuine threat indicators (avoids false positives from
-        # sparse live-agent captures that differ structurally from the
-        # baseline but contain nothing actually suspicious).
+
         out["risk_level"]    = out.apply(_row_to_risk, axis=1)
 
         n_anomalies = out["is_anomaly"].sum()
@@ -163,18 +104,7 @@ class InsiderThreatDetector:
 # ── Alert generation ─────────────────────────────────────────
 
 def generate_alerts(scored: pd.DataFrame) -> pd.DataFrame:
-    """
-    Filter scored records to HIGH and MEDIUM risk, sort by severity,
-    and attach a human-readable reason string.
-
-    Parameters
-    ----------
-    scored : pd.DataFrame  Output of InsiderThreatDetector.score()
-
-    Returns
-    -------
-    pd.DataFrame  of alerts, sorted HIGH first.
-    """
+  
     alerts = scored[scored["risk_level"].isin(["HIGH", "MEDIUM"])].copy()
 
     priority = {"HIGH": 0, "MEDIUM": 1}
@@ -199,16 +129,7 @@ def _score_to_risk(score: float) -> str:
 
 
 def _has_threat_indicators(row: pd.Series) -> bool:
-    """
-    Return True if the row contains at least one genuine threat signal.
 
-    The Isolation Forest can flag a day as anomalous purely because it is
-    structurally different from the baseline (e.g. a sparse live-agent
-    capture with no login event). To avoid these false positives, a day is
-    only allowed to escalate to HIGH/MEDIUM if it also shows at least one
-    real indicator of compromise. This mirrors how a human analyst reasons:
-    "unusual" alone is not "threatening" — there must be something concrete.
-    """
     return (
         row.get("suspicious_process_count", 0) > 0 or
         row.get("failed_login_count", 0) > 5      or
@@ -226,36 +147,7 @@ def _has_threat_indicators(row: pd.Series) -> bool:
 
 
 def _row_to_risk(row: pd.Series) -> str:
-    """
-    Map a scored row to a risk level by combining the statistical anomaly
-    score with corroborating threat indicators.
 
-    The two signals answer different questions. The anomaly score measures
-    how far behaviour deviates from the learned baseline; it says nothing
-    about whether that deviation is threatening. A threat indicator
-    identifies a specific adversary behaviour (a credential-dumping tool,
-    log clearing, service installation); it says nothing about how unusual
-    the day was overall. Neither is sufficient alone.
-
-    The indicator layer therefore acts in BOTH directions:
-
-      CAP   — no indicator fired: risk cannot exceed LOW, however extreme
-              the anomaly score. Statistically unusual is not threatening.
-              Evaluation showed an idle endpoint scoring as anomalously as
-              deliberate event-log clearing, so score alone is not a safe
-              basis for escalation.
-
-      FLOOR — an indicator fired: risk is at least MEDIUM, however mild the
-              anomaly score. A confirmed adversary behaviour warrants
-              analyst attention even when the day looks statistically
-              ordinary, which is precisely the case for a low-volume
-              targeted action such as creating a single scheduled task.
-
-    An earlier implementation applied the cap without the floor. That
-    asymmetry meant techniques the system had positively identified were
-    still reported as LOW because their statistical footprint was small,
-    which suppressed genuine detections and understated recall.
-    """
     base_risk = _score_to_risk(row.get("anomaly_score", 0))
 
     # Ablation switch: when the indicator layer is disabled, the anomaly
