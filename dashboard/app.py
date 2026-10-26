@@ -158,23 +158,7 @@ def user_scores():
     if _scored.empty:
         return jsonify({"labels": [], "values": []})
 
-    # Report each user's WORST day, not their average.
-    #
-    # Averaging hides incidents: a user with twenty-one clean baseline
-    # days and one severe attack day averaged to +0.118 and rendered as
-    # the most normal user on the dashboard, despite that single day
-    # scoring -0.345 and raising a HIGH alert. For an analyst-facing
-    # view the relevant question is the most anomalous behaviour a user
-    # exhibited, not their typical behaviour, so the minimum (most
-    # negative) score is used.
-    # Take each user's single most anomalous day, and report the risk
-    # level the system actually assigned to that day — not a level
-    # re-derived from the score. The two differ whenever the
-    # threat-indicator layer caps a statistically unusual day at LOW,
-    # which is the normal case for baseline users. Colouring the chart
-    # from the raw score alone made the dashboard contradict itself:
-    # a user could appear red while the alert counters correctly
-    # showed zero alerts.
+
     idx = _scored.groupby("username")["anomaly_score"].idxmin()
     worst = _scored.loc[idx].sort_values("anomaly_score")
     return jsonify({
@@ -222,11 +206,7 @@ def user_timeline(username: str):
 
 @app.route("/api/user_activity/<username>/<date>")
 def user_activity(username: str, date: str):
-    """
-    Return the actual raw events (processes, logins) for a specific
-    user on a specific day. Lets the dashboard show exactly what
-    the user did — useful for investigating an alert.
-    """
+
     if _raw_logs.empty:
         return jsonify({"processes": [], "logins": 0, "failed": 0, "events": []})
 
@@ -259,16 +239,11 @@ def user_activity(username: str, date: str):
             "type":    ev_type,
             "process": row["process"] or "—",
             "computer": row.get("computer", ""),
-            # Command line is the evidence: adversary tools often appear
-            # here (cmd.exe /c gsecdump.exe) while the Image looks benign.
-            "command_line": cmdline[:300],
-            # Why this event is notable, derived from the SAME patterns the
-            # detector uses. Computed server-side so the UI cannot drift
-            # out of sync with detection logic.
+             "command_line": cmdline[:300],
             "flag": _flag_event(row["process"] or "", cmdline),
         })
 
-    # Attach the LLM analysis for this day, if an alert exists
+
     alert_info = None
     if not _alerts.empty:
         match = _alerts[
@@ -295,7 +270,7 @@ def user_activity(username: str, date: str):
         "logins":    int((day_data["event_id"] == 4624).sum()),
         "failed":    int((day_data["event_id"] == 4625).sum()),
         "total_events": len(day_data),
-        "events":    events[:100],  # cap at 100 for display
+        "events":    events[:100],  
         "alert":     alert_info,
     })
 
@@ -303,14 +278,7 @@ def user_activity(username: str, date: str):
 # ── Helper ────────────────────────────────────────────────────
 
 def _flag_event(process: str, cmdline: str):
-    """
-    Classify an event against the detector's own pattern sets.
 
-    Returns a short label describing why the event is notable, or None.
-    Importing the patterns from the feature extractor rather than
-    re-declaring them here guarantees the highlighting shown to the
-    analyst always reflects what the detector actually matched.
-    """
     try:
         from processor import feature_extractor as fx
     except Exception:
