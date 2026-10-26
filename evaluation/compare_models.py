@@ -1,41 +1,3 @@
-r"""
-evaluation/compare_models.py
-─────────────────────────────
-Compares candidate unsupervised anomaly-detection models on identical data,
-to justify the choice of Isolation Forest with evidence rather than argument.
-
-Every model is trained on the same seeded synthetic baseline, sees the same
-eighteen features, and is evaluated on the same captured samples. Only the
-algorithm changes.
-
-Candidates (all unsupervised, all from scikit-learn):
-    Isolation Forest      — isolates points with random cuts (the production model)
-    One-Class SVM         — learns a boundary around normal data
-    Local Outlier Factor  — compares a point's density with its neighbours'
-    Elliptic Envelope     — fits a statistical ellipse around normal data
-
-Supervised models are excluded by design: they need labelled insider attacks,
-which a deployed system cannot obtain.
-
-WHY THE MODELS ARE COMPARED ON THEIR OWN SCORES
-The production risk thresholds (-0.08 / -0.03) are calibrated to Isolation
-Forest's scoring scale. Other models score on different scales, so those
-thresholds are meaningless for them. Each model is therefore judged:
-  1. Threshold-free — how well its score separates attacks from benign
-     captures (ROC-AUC and average precision).
-  2. At its own built-in cut-off — the model's predict() decision, set by the
-     shared expected anomaly rate (contamination / nu = 0.05).
-This is the score-only question RQ1 asks.
-
-With the threat-indicator layer applied, the alert decision depends only on
-whether an indicator fired, not on the model. The script verifies this and
-reports it once.
-
-USAGE (Ubuntu, from the project root):
-    python3 evaluation/compare_models.py
-    python3 evaluation/compare_models.py --seed 7 --csv model_comparison.csv
-"""
-
 import argparse
 import glob
 import json
@@ -58,16 +20,14 @@ from sklearn.svm import OneClassSVM
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import config                                                      # noqa: E402
-from collector.log_simulator import generate_logs                  # noqa: E402
-from processor.feature_extractor import extract_features           # noqa: E402
-from detector.anomaly_detector import (                            # noqa: E402
+import config                                                   
+from collector.log_simulator import generate_logs                 
+from processor.feature_extractor import extract_features          
+from detector.anomaly_detector import (                            
     FEATURE_COLUMNS, _has_threat_indicators)
 
 
 # ── Candidate models ─────────────────────────────────────────────────────────
-# Each uses library defaults apart from the shared expected anomaly rate, so
-# no model is favoured by extra tuning. Isolation Forest mirrors production.
 
 def candidate_models(seed: int) -> dict:
     rate = config.CONTAMINATION_RATE
