@@ -8,15 +8,6 @@ USERS
   Victim  — the monitored user (matches real Windows 10 machine username)
   alice, bob, charlie, dave — background users for baseline contrast
 
-BASELINE BEHAVIOUR (days 1-30)
-───────────────────────────────
-  Victim logs in at exactly 09:00 every weekday
-  Runs only standard office processes
-  Never works off-hours
-  Never accesses other computers
-  Zero failed logins
-  This creates a very tight, predictable cluster for the Isolation Forest
-  so ANY deviation (folder access at odd hours, attack tools) stands out clearly
 """
 
 import random
@@ -56,20 +47,7 @@ NORMAL_PROCESSES = VICTIM_NORMAL_PROCESSES + [
 
 
 def generate_logs(days: int = 30, as_of: datetime = None) -> pd.DataFrame:
-    """
-    Generate a clean synthetic baseline of normal activity.
 
-    No attack behaviour is generated: all attack activity in this project
-    comes from techniques genuinely executed on the Windows endpoint.
-
-    Parameters
-    ----------
-    days  : int       Days of history to generate
-    as_of : datetime  Reference date; the baseline covers the `days`
-                      before it. Defaults to now (the live system).
-                      Evaluation passes a fixed date so the baseline is
-                      identical whenever it is run.
-    """
     logger.info(f"Generating {days} days of logs for {len(USERS)} users ...")
 
     all_events = []
