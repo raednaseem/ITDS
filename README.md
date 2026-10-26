@@ -1,57 +1,66 @@
 # Insider Threat Detection System (ITDS)
-**MSc Cyber Security — Final Project**
 
----
+ITDS monitors Windows user behaviour and flags potential insider threats. It is a
+**hybrid** detector: rule-based threat indicators decide whether a day raises an
+alert, an unsupervised **Isolation Forest** scores how unusual the day is, and a
+**large language model** explains each alert using a verified MITRE ATT&CK catalogue.
 
-## Overview
+## How it works
 
-ITDS monitors Windows user behaviour and flags potential insider threats
-using unsupervised machine learning (Isolation Forest).
+1. A **Windows endpoint agent** reads Sysmon and Security event logs and forwards
+   events to the analysis server over HTTP.
+2. A **synthetic baseline** of normal activity (30-day window, five users) is merged
+   with the live events.
+3. **Feature extraction** turns each user's day into 18 features.
+4. Two layers assess each user-day:
+   - **Threat indicators** — 11 rules checking for concrete attack behaviour
+     (attack tools, log clearing, account creation, a reconnaissance burst, and so on).
+   - **Isolation Forest** — scores how unusual the day is, retrained at start-up and
+     whenever new events arrive.
+5. **Risk decision** — if no indicator fires, risk is LOW however unusual the score.
+   If an indicator fires, risk is at least MEDIUM, and the score decides whether it
+   rises to HIGH.
+6. **LLM enrichment** — MEDIUM and HIGH alerts are explained in plain language,
+   grounded in a local catalogue of verified ATT&CK techniques.
+7. The **dashboard** shows every user's risk, the underlying evidence and the
+   explanations.
 
-It works by:
-1. **Collecting** Windows Event Log data (or simulating it)
-2. **Extracting** 13 behavioural features plus 5 behaviour-pattern
-   indicators per user per day (18 columns in total)
-3. **Training** an Isolation Forest on the historical baseline
-4. **Scoring** deviations from normal behaviour
-5. **Displaying** results in a web dashboard with charts and alert table
-
----
-
-## Project Structure
+## Project structure
 
 ```
 insider_threat_detector/
 ├── main.py                        ← Entry point — run this
-├── config.py                      ← All tunable settings
+├── config.py                      ← Tunable settings
 ├── requirements.txt
-│
-├── collector/
-│   └── log_simulator.py           ← Generates synthetic data for demo
-│
-├── processor/
-│   └── feature_extractor.py       ← Turns raw events → ML features
-│
-├── detector/
-│   ├── anomaly_detector.py        ← Isolation Forest model + alerts
-│   ├── mitre_catalogue.py         ← Verified ATT&CK technique data
-│   └── llm_enricher.py            ← Grounded LLM alert enrichment
 │
 ├── agent/
 │   └── windows_agent.py           ← Endpoint agent (Sysmon + Security logs)
 │
+├── collector/
+│   └── log_simulator.py           ← Synthetic baseline of normal activity
+│
+├── processor/
+│   └── feature_extractor.py       ← Raw events → 18 features; detection patterns
+│
+├── detector/
+│   ├── anomaly_detector.py        ← Isolation Forest, threat indicators, risk decision
+│   ├── mitre_catalogue.py         ← Verified ATT&CK technique data
+│   └── llm_enricher.py            ← Grounded LLM alert enrichment
+│
 ├── evaluation/
-│   ├── capture_technique.py       ← Captures one technique to labelled JSON
-│   └── run_evaluation.py          ← Precision / recall / F1 + ablation
+│   ├── capture_technique.py       ← Captures one technique or benign activity to JSON
+│   ├── run_evaluation.py          ← Precision / recall / F1, with ablation
+│   ├── compare_models.py          ← Compares four unsupervised models
+│   └── evaluate_llm.py            ← Reliability and actionability of LLM explanations
 │
 └── dashboard/
-    ├── app.py                     ← Flask REST API
-    └── templates/index.html       ← Single-page dashboard UI
+    ├── app.py                     ← Flask app: ingest endpoint, API and login
+    └── templates/
+        ├── index.html             ← Dashboard UI
+        └── login.html             ← Login page
 ```
 
----
-
-## Quick Start
+## Quick start
 
 ### 1. Install dependencies
 
@@ -59,159 +68,148 @@ insider_threat_detector/
 pip install -r requirements.txt
 ```
 
-On Windows, also run:
-```bash
-python Scripts/pywin32_postinstall.py -install
-```
+`pywin32` is installed on Windows only and is needed by the endpoint agent.
 
-### 2. Run in demo mode (works on any OS)
+### 2. Start the analysis server
 
 ```bash
 python main.py --mode demo
 ```
 
-Then open **http://127.0.0.1:5000** in your browser, or
-**http://<server-ip>:5000** from another machine — the dashboard
-binds to `0.0.0.0` so the monitored endpoint can reach it.
+Open `http://127.0.0.1:5000` on the server, or `http://<server-ip>:5000` from another
+machine. The dashboard binds to `0.0.0.0` so the endpoint can reach it.
 
-Demo mode generates a **clean** 30-day synthetic baseline for five users
-(Victim, alice, bob, charlie, dave) containing no threat behaviour, then
-starts a live processor that ingests real telemetry from the Windows
-endpoint agent every 15 seconds. All attack activity therefore comes from
-techniques genuinely executed on the instrumented endpoint, not from
-simulation.
+The dashboard requires a login. **The default credentials are defined in
+`dashboard/app.py` and must be changed before any real use.**
 
----
+Demo mode generates a synthetic baseline for five users (Victim, alice, bob, charlie,
+dave) containing no threat behaviour, then starts a processor that checks for new
+endpoint events every 15 seconds. All attack activity comes from techniques genuinely
+executed on the instrumented endpoint.
 
-## Running Modes
+### 3. Start the endpoint agent (Windows)
 
-| Mode | Command | Description |
-|------|---------|-------------|
-| Demo | `python main.py --mode demo` | Clean baseline + live agent ingestion |
+In an Administrator PowerShell:
 
-### Live telemetry (Windows endpoint)
-
-Live data is supplied by a separate agent running on the monitored
-endpoint, which forwards events to the analysis server over HTTP.
-
-1. On the analysis server: `python main.py --mode demo`
-2. On the Windows endpoint, in an **Administrator** PowerShell:
-   ```
-   python agent\windows_agent.py --server http://<server-ip>:5000 --fresh
-   ```
-
-Administrator rights are required because the Sysmon and Security event
-logs are access-restricted by design.
-
-Install Sysmon on the endpoint for process command-line data:
+```powershell
+python agent\windows_agent.py --server http://<server-ip>:5000 --fresh
 ```
+
+Administrator rights are required because the Sysmon and Security event logs are
+access-restricted by design. Install Sysmon first for process command-line data:
+
+```powershell
 sysmon64.exe -accepteula -i sysmonconfig.xml
 ```
 
-Some techniques additionally depend on the **Audit Other Object Access
-Events** subcategory, which is disabled by default on Windows 10. Where
-it is unavailable, detection falls back to command-line matching.
+Some techniques also depend on the *Audit Other Object Access Events* subcategory,
+which is disabled by default on Windows 10. Where it is unavailable, detection falls
+back to command-line matching.
 
----
+## Configuration
 
-## Configuration (`config.py`)
+Settings in `config.py`:
 
 | Setting | Default | Description |
-|---------|---------|-------------|
-| `CONTAMINATION_RATE` | `0.05` | Expected fraction of anomalies (5%) |
-| `WORK_START_HOUR` | `8` | Start of normal working hours |
-| `WORK_END_HOUR` | `18` | End of normal working hours |
-| `RISK_HIGH_THRESHOLD` | `-0.08` | Score at or below this = HIGH risk |
-| `RISK_MEDIUM_THRESHOLD` | `-0.03` | Score at or below this = MEDIUM risk |
-| `RECON_BURST_THRESHOLD` | `3` | Distinct discovery techniques before a burst is flagged |
-| `DASHBOARD_PORT` | `5000` | Web dashboard port |
+|---|---|---|
+| `CONTAMINATION_RATE` | 0.05 | Expected fraction of anomalies (5%) |
+| `WORK_START_HOUR` | 8 | Start of normal working hours |
+| `WORK_END_HOUR` | 18 | End of normal working hours |
+| `RISK_HIGH_THRESHOLD` | -0.08 | Score at or below this = HIGH |
+| `RISK_MEDIUM_THRESHOLD` | -0.03 | Score at or below this = MEDIUM |
+| `USE_THREAT_INDICATORS` | True | False = anomaly score alone decides risk (ablation) |
+| `EVALUATION_BASELINE_DATE` | 2026-08-11 | Fixed baseline date for reproducible evaluation |
+| `DASHBOARD_PORT` | 5000 | Dashboard port |
 
----
+Set in `processor/feature_extractor.py`:
 
-## Features Extracted
+| Setting | Default | Description |
+|---|---|---|
+| `RECON_BURST_THRESHOLD` | 3 | Distinct discovery techniques in one day before a reconnaissance burst is flagged |
+
+## Features
+
+Thirteen behavioural features:
 
 | Feature | What it captures |
-|---------|-----------------|
+|---|---|
 | `login_count` | Successful logons |
 | `failed_login_count` | Failed logon attempts |
-| `failed_login_ratio` | Brute-force indicator |
-| `unique_computers` | Lateral movement indicator |
-| `process_count` | Total processes launched |
-| `unique_processes` | Process diversity |
-| `suspicious_process_count` | Known threat tools (mimikatz, psexec…) |
+| `failed_login_ratio` | Failed logons as a share of all attempts |
+| `unique_computers` | Distinct computers used (lateral movement) |
+| `process_count` | Processes started (capped at 30) |
+| `unique_processes` | Distinct programs started (capped at 20) |
+| `suspicious_process_count` | Known attack tools (mimikatz, psexec, ...) |
 | `off_hours_events` | Events outside 08:00–18:00 |
-| `off_hours_ratio` | Proportion of off-hours activity |
-| `scheduled_tasks_created` | Persistence (MITRE ATT&CK T1053) |
-| `services_installed` | Persistence / privilege escalation |
-| `session_duration_avg` | Average login→logoff duration |
+| `off_hours_ratio` | Share of activity outside working hours |
+| `scheduled_tasks_created` | Scheduled-task creation (T1053.005) |
+| `services_installed` | Service creation (T1543.003) |
+| `session_duration_avg` | Average logon-to-logoff duration |
 | `activity_spread` | Hours of the day with activity |
 
-Five further behaviour-pattern indicators are derived from command
-lines and supplied to the model alongside the above:
+Five command-line features:
 
-| Indicator | What it captures |
-|-----------|-----------------|
-| `recon_distinct` | Count of distinct discovery techniques observed |
-| `log_clearing` | Event log clearing (T1070) |
+| Feature | What it captures |
+|---|---|
+| `recon_distinct` | Distinct discovery programs run |
+| `log_clearing` | Event-log clearing (T1070) |
 | `account_creation` | Local account creation (T1136) |
-| `encoded_command` | Encoded or in-memory execution (T1059) |
+| `encoded_command` | Encoded or in-memory PowerShell (T1059) |
 | `ingress_transfer` | Remote file download (T1105) |
 
----
+Feature extraction also derives a reconnaissance-burst flag, used only by the threat
+indicators, which fires when three or more distinct discovery techniques appear in
+one day.
 
-## Output Files (`data/`)
+## LLM enrichment
 
-| File | Contents |
-|------|----------|
-| `logs.csv` | Raw events (synthetic baseline; live agent events are held in memory) |
-| `scored_features.csv` | All features with anomaly scores |
-| `alerts.csv` | HIGH and MEDIUM risk alerts only |
-
----
-
-## Key Technologies
-
-- **Python 3.9+**
-- **scikit-learn** — Isolation Forest anomaly detection
-- **pandas / numpy** — Data processing and feature engineering
-- **Flask** — REST API for the dashboard
-- **Chart.js** — Interactive charts
-- **pywin32** — Windows Event Log access (endpoint agent only)
-- **Groq API** — LLM alert enrichment (optional; detection works without it)
-
----
-
-## LLM Enrichment
-
-Alerts are optionally enriched with a plain-language narrative and MITRE
-ATT&CK attribution. To enable it, set an API key before starting:
+To enable explanations, set an API key before starting the server:
 
 ```bash
 export GROQ_API_KEY="your-key"
 ```
 
-Technique attribution is **grounded**: the model is supplied with a
-verified candidate set derived from the indicators that actually fired,
-and any technique it returns outside that set is discarded. All technique
-metadata in the output is taken from the local catalogue rather than from
-the model. If the API is unavailable, detection continues and only the
-narrative degrades.
-
----
+Technique attribution is grounded: the model receives a verified shortlist derived
+from the indicators that fired, any technique it names outside that list is
+discarded, and all technique details are taken from the local catalogue rather than
+the model. Detection does not depend on the LLM; without a key, alerts are raised
+without an explanation.
 
 ## Evaluation
 
-Detection performance is measured offline by replaying captured
-telemetry, so results are reproducible without a running lab.
+Detection is measured offline by replaying captured telemetry, so results can be
+reproduced without a running lab.
 
-```bash
-# On the Windows endpoint — capture one technique per file
+```powershell
+# On the Windows endpoint — one technique or benign activity per file
 python evaluation\capture_technique.py --technique T1003 --test 1
 python evaluation\capture_technique.py --benign --label browsing
-
-# On the analysis server — score the captures
-python3 evaluation/run_evaluation.py --ablation --csv results.csv
 ```
 
-Benign control captures are required: without them, precision is 1.0 by
-construction.
+```bash
+# On the analysis server
+python3 evaluation/run_evaluation.py --ablation          # detection metrics + ablation
+python3 evaluation/run_evaluation.py --seed 7            # a different synthetic baseline
+python3 evaluation/compare_models.py --seed 42           # four unsupervised models compared
+python3 evaluation/evaluate_llm.py                       # LLM explanation quality (needs API key)
+```
+
+Benign captures are required: without them, precision is 1.0 by construction.
+
+## Output files (`data/`)
+
+| File | Contents |
+|---|---|
+| `logs.csv` | Synthetic baseline events (live events are held in memory) |
+| `scored_features.csv` | Every user-day with its features and anomaly score |
+| `alerts.csv` | MEDIUM and HIGH alerts only |
+
+## Technologies
+
+- Python 3.9+
+- scikit-learn — Isolation Forest and comparison models
+- pandas / numpy — data processing and feature engineering
+- Flask — ingest endpoint, API and dashboard
+- Chart.js — dashboard charts
+- pywin32 — Windows event log access (endpoint agent only)
+- Groq API — LLM enrichment (optional)
