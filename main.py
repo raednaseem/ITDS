@@ -3,11 +3,6 @@ main.py
 ────────
 Entry point for the Insider Threat Detection System.
 
-USAGE
-─────
-  Loads the synthetic baseline, then receives live events from the
-  Windows endpoint agent:
-      python3 main.py --mode demo
 """
 
 import argparse
@@ -68,14 +63,7 @@ def run_pipeline(logs: pd.DataFrame, label: str = "") -> tuple:
 # ── Live processor ────────────────────────────────────────────
 
 def _live_processor(baseline: pd.DataFrame, interval: int = 15) -> None:
-    """
-    Runs every `interval` seconds.
-    Merges 30-day clean baseline with real live events from Windows agent.
-    Re-runs full pipeline and updates dashboard.
 
-    Normal folder access → Victim stays LOW risk
-    Atomic Red Team attack → Victim jumps to HIGH risk
-    """
     logger.info(f"Live processor started — updating every {interval}s")
     last_count = 0
 
@@ -121,19 +109,7 @@ def _live_processor(baseline: pd.DataFrame, interval: int = 15) -> None:
 # ── Demo mode ─────────────────────────────────────────────────
 
 def mode_demo(args) -> None:
-    """
-    VIVA DEMO MODE
-    ──────────────
-    1. Generates 30 days of clean normal Victim baseline (NO attacks)
-    2. Runs initial pipeline — dashboard shows LOW risk for everyone
-    3. Starts live processor (updates every 15 seconds)
-    4. Windows agent sends real events from Windows 10 VM
 
-    DEMO FLOW:
-    - Show User Timeline → 30 days of normal Victim activity
-    - Open a folder on Windows 10 → wait 15s → Victim stays LOW risk
-    - Run Atomic Red Team → wait 15s → Victim jumps to HIGH risk
-    """
     logger.info("MODE: demo  (30-day clean baseline + live agent updates)")
 
     # Generate 30 days of clean baseline — NO attacks at all
