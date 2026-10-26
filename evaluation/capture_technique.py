@@ -1,33 +1,3 @@
-r"""
-evaluation/capture_technique.py
-────────────────────────────────
-Captures the Sysmon telemetry produced by a SINGLE Atomic Red Team
-technique (or a benign control period) into a labelled JSON file.
-
-WHY CAPTURE RATHER THAN READ THE LIVE DASHBOARD
-───────────────────────────────────────────────
-The deployed pipeline aggregates activity per user per DAY, so running
-several techniques in one session merges them into a single feature
-vector and a single alert. That is correct operational behaviour but
-makes per-technique measurement impossible: technique 2's result would
-be contaminated by technique 1's evidence.
-
-Capturing each technique's events into its own file gives genuine
-isolation, and replaying those files offline makes the evaluation
-reproducible — metrics can be recomputed without re-running attacks.
-
-USAGE (Administrator PowerShell, on the Windows endpoint)
-─────────────────────────────────────────────────────────
-  Attack sample:
-    python evaluation\capture_technique.py --technique T1033 --test 1
-
-  Benign control (needed for precision — see run_evaluation.py):
-    python evaluation\capture_technique.py --benign --label browsing
-
-The script records a start marker, waits for you to run the technique,
-then captures every Sysmon process-creation event in that window.
-"""
-
 import argparse
 import json
 import os
