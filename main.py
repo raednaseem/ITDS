@@ -142,28 +142,7 @@ def mode_demo(args) -> None:
         raw_logs=baseline,
     )
 
-    print()
-    print("  ╔══════════════════════════════════════════════════════════╗")
-    print("  ║  ITDS DEMO MODE — READY FOR VIVA                        ║")
-    print("  ╠══════════════════════════════════════════════════════════╣")
-    print(f"  ║  Dashboard   →  http://192.168.1.38:{args.port}               ║")
-    print("  ║  Baseline    →  30 days clean Victim activity loaded    ║")
-    print("  ║  Live update →  every 15 seconds                        ║")
-    print("  ╠══════════════════════════════════════════════════════════╣")
-    print("  ║  DEMO STEPS:                                             ║")
-    print("  ║  1. Show User Timeline → 30 days normal activity        ║")
-    print("  ║  2. Start Windows agent (Administrator PowerShell)      ║")
-    print("  ║     python agent\\windows_agent.py                       ║")
-    print("  ║  3. Open a folder on Windows 10                         ║")
-    print("  ║     → Wait 15s → Victim stays LOW risk                  ║")
-    print("  ║  4. Run Atomic Red Team attack                          ║")
-    print("  ║     Invoke-AtomicTest T1003 -TestNumbers 1              ║")
-    print("  ║     → Wait 15s → Victim jumps to HIGH risk              ║")
-    print("  ╚══════════════════════════════════════════════════════════╝")
-    print()
-    print("  Press Ctrl+C to stop.\n")
-
-    dashboard_app.run(port=args.port)
+   dashboard_app.run(port=args.port)
 
 
 # ── Entry point ───────────────────────────────────────────────
