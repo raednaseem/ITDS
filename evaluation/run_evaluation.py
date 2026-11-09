@@ -161,27 +161,27 @@ def report(results, m, tm):
 def ablation_report(with_layer, without_layer):
     a = label_metrics(with_layer)
     b = label_metrics(without_layer)
-    W = 78
+    W = 90
     print()
     print("=" * W)
     print("  ABLATION — CONTRIBUTION OF THE THREAT-INDICATOR LAYER")
     print("=" * W)
     print()
-    print(f"  {'METRIC':<22}{'INDICATORS ON':>17}{'INDICATORS OFF':>17}{'CHANGE':>12}")
+    print(f"  {'METRIC':<36}{'INDICATORS ON':>17}{'INDICATORS OFF':>17}{'CHANGE':>12}")
     print("  " + "-" * (W - 4))
-    for name, key, fmt in [("True positives", "tp", "d"),
-                           ("False negatives", "fn", "d"),
-                           ("False positives", "fp", "d"),
-                           ("True negatives", "tn", "d"),
+    for name, key, fmt in [("True positives (attacks caught)", "tp", "d"),
+                           ("False negatives (attacks missed)", "fn", "d"),
+                           ("False positives (false alarms)", "fp", "d"),
+                           ("True negatives (normal left alone)", "tn", "d"),
                            ("Precision", "precision", "f"),
                            ("Recall", "recall", "f"),
                            ("F1-score", "f1", "f"),
                            ("Accuracy", "accuracy", "f")]:
         if fmt == "d":
-            print(f"  {name:<22}{a[key]:>17d}{b[key]:>17d}"
+            print(f"  {name:<36}{a[key]:>17d}{b[key]:>17d}"
                   f"{a[key]-b[key]:>+12d}")
         else:
-            print(f"  {name:<22}{a[key]:>17.3f}{b[key]:>17.3f}"
+            print(f"  {name:<36}{a[key]:>17.3f}{b[key]:>17.3f}"
                   f"{a[key]-b[key]:>+12.3f}")
 
     print()
@@ -199,7 +199,7 @@ def ablation_report(with_layer, without_layer):
                       (direction == "suppressed" and r["label"] == "benign") or
                       (direction == "promoted" and r["label"] == "attack")
                       else "incorrectly")
-            print(f"    {r['sample_id']:<24}{r['label']:<9}"
+            print(f"    {r['sample_id']:<28}{r['label']:<9}"
                   f"{o['risk_level']:>8} -> {r['risk_level']:<8} "
                   f"{effect} {direction}")
     if not changed:
