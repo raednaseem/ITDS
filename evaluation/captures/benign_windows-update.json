@@ -1,0 +1,99 @@
+{
+  "sample_id": "benign_windows-update",
+  "label": "benign",
+  "technique": null,
+  "test_number": null,
+  "expected_techniques": [],
+  "captured_utc": "2026-10-21T11:44:15.481071",
+  "event_count": 8,
+  "events": [
+    {
+      "timestamp": "2026-10-21T14:44:22",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "dllhost.exe",
+      "command_line": "C:\\Windows\\system32\\DllHost.exe /Processid:{7966B4D8-4FDC-4126-A10B-39A3209AD251}",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T14:44:30",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "backgroundTaskHost.exe",
+      "command_line": "\"C:\\Windows\\system32\\BackgroundTaskHost.exe\" -ServerName:BackgroundTaskHost.WebAccountProvider",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T14:44:30",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "RuntimeBroker.exe",
+      "command_line": "C:\\Windows\\System32\\RuntimeBroker.exe -Embedding",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T14:44:43",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "msedgewebview2.exe",
+      "command_line": "\"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\148.0.3967.96\\msedgewebview2.exe\" --type=gpu-process --disable-gpu-sandbox --use-gl=disabled --gpu-vendor-id=5140 --gpu-device-id=140 --gpu-sub-system-id=0 --gpu-revision=0 --gpu-driver-version=10.0.19041.5794 --noerrdialogs --user-data-dir=\"C:\\Users\\Victim\\AppData\\Local\\Packages\\Microsoft.Windows.Search_cw5n1h2txyewy\\LocalState\\EBWebView\" --webview-exe-name=SearchApp.exe --webview-exe-version=10.0.19041.6282 --embedded-browser-webview=1 --gpu-preferences=SAAAAAAAAADoAAAEAAAAAAAAAAAAAGAAAQAAAAAAAAAAAAAAAAAAAEIAAAAAAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --ram-no-pressure-read-main-dll --metrics-shmem-handle=4416,i,10803974462270942670,16244952584070333475,262144 --field-trial-handle=1972,i,8026530333472656751,5029997389000909292,262144 --enable-features=msEmbeddedBrowserVisualHosting --variations-seed-version --pseudonymization-salt-handle=2064,i,12864909776594268906,8419536818878220610,4 --trace-process-track-uuid=3190708991934122588 --mojo-platform-channel-handle=4488 /prefetch:8",
+      "parent_process": "msedgewebview2.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T14:44:53",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "HxTsr.exe",
+      "command_line": "\"C:\\Program Files\\WindowsApps\\microsoft.windowscommunicationsapps_16005.14326.22342.0_x64__8wekyb3d8bbwe\\HxTsr.exe\" -ServerName:Hx.IPC.Server",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T14:45:02",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "RuntimeBroker.exe",
+      "command_line": "C:\\Windows\\System32\\RuntimeBroker.exe -Embedding",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T14:46:02",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "MusNotifyIcon.exe",
+      "command_line": "%%systemroot%%\\system32\\MusNotifyIcon.exe NotifyTrayIcon 19",
+      "parent_process": "MusNotification.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T14:46:38",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "dllhost.exe",
+      "command_line": "C:\\Windows\\system32\\DllHost.exe /Processid:{AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    }
+  ]
+}

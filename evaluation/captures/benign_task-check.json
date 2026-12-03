@@ -1,0 +1,110 @@
+{
+  "sample_id": "benign_task-check",
+  "label": "benign",
+  "technique": null,
+  "test_number": null,
+  "expected_techniques": [],
+  "captured_utc": "2026-10-21T12:00:10.777537",
+  "event_count": 9,
+  "events": [
+    {
+      "timestamp": "2026-10-21T15:00:19",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "mmc.exe",
+      "command_line": "\"C:\\Windows\\system32\\mmc.exe\" \"C:\\Windows\\system32\\taskschd.msc\" ",
+      "parent_process": "explorer.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:00:19",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "mmc.exe",
+      "command_line": "\"C:\\Windows\\system32\\mmc.exe\" \"C:\\Windows\\system32\\taskschd.msc\" ",
+      "parent_process": "explorer.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:00:23",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "msedge.exe",
+      "command_line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --type=utility --utility-sub-type=unzip.mojom.Unzipper --lang=en-US --service-sandbox-type=service --ram-no-pressure-read-main-dll --metrics-shmem-handle=5104,i,11474006385476199133,11649647786525555595,524288 --field-trial-handle=2088,i,14987933481979159638,6571977013011965131,262144 --variations-seed-version --pseudonymization-salt-handle=2092,i,3538902716888628915,2394846355101988967,4 --trace-process-track-uuid=3190708998493415531 --mojo-platform-channel-handle=5576 /prefetch:8",
+      "parent_process": "msedge.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:01:24",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "dllhost.exe",
+      "command_line": "C:\\Windows\\system32\\DllHost.exe /Processid:{7966B4D8-4FDC-4126-A10B-39A3209AD251}",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:01:26",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "dllhost.exe",
+      "command_line": "C:\\Windows\\system32\\DllHost.exe /Processid:{AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:01:27",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "powershell.exe",
+      "command_line": "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" ",
+      "parent_process": "explorer.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:01:27",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "conhost.exe",
+      "command_line": "\\??\\C:\\Windows\\system32\\conhost.exe 0xffffffff -ForceV1",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:01:35",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "schtasks.exe",
+      "command_line": "\"C:\\Windows\\system32\\schtasks.exe\" /query /tn \\Microsoft\\Windows\\Defrag\\ScheduledDefrag",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:01:39",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "msedge.exe",
+      "command_line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --type=utility --utility-sub-type=unzip.mojom.Unzipper --lang=en-US --service-sandbox-type=service --ram-no-pressure-read-main-dll --metrics-shmem-handle=5728,i,6203626770447570499,6383279317060206753,524288 --field-trial-handle=2088,i,14987933481979159638,6571977013011965131,262144 --variations-seed-version --pseudonymization-salt-handle=2092,i,3538902716888628915,2394846355101988967,4 --trace-process-track-uuid=3190708999430457380 --mojo-platform-channel-handle=5732 /prefetch:8",
+      "parent_process": "msedge.exe",
+      "source": "Sysmon",
+      "message": ""
+    }
+  ]
+}

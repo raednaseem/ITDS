@@ -1,0 +1,99 @@
+{
+  "sample_id": "benign_settings-change",
+  "label": "benign",
+  "technique": null,
+  "test_number": null,
+  "expected_techniques": [],
+  "captured_utc": "2026-10-21T12:07:35.364108",
+  "event_count": 8,
+  "events": [
+    {
+      "timestamp": "2026-10-21T15:07:42",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "SystemSettings.exe",
+      "command_line": "\"C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe\" -ServerName:microsoft.windows.immersivecontrolpanel",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:07:58",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "dllhost.exe",
+      "command_line": "C:\\Windows\\system32\\DllHost.exe /Processid:{AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:08:38",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "SystemSettings.exe",
+      "command_line": "\"C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe\" -ServerName:microsoft.windows.immersivecontrolpanel",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:08:39",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "msedge.exe",
+      "command_line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --type=gpu-process --disable-gpu-sandbox --gpu-vendor-id=5140 --gpu-device-id=140 --gpu-sub-system-id=0 --gpu-revision=0 --gpu-driver-version=10.0.19041.5794 --gpu-preferences=WAAAAAAAAADoAAAEAAAAAAAAAAAAAGAAQAAAAAAAAAAAAAAAAAAAADgAAAAAAAAAAAAAAAAAAABCAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAADAAAAAEAAAAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --use-gl=angle --use-angle=d3d11-warp-webgl --ram-no-pressure-read-main-dll --metrics-shmem-handle=5300,i,4236124502114041284,4065265617346647506,262144 --field-trial-handle=2196,i,6851285302459215942,2988708529667375178,262144 --variations-seed-version --pseudonymization-salt-handle=2200,i,12543327093195927560,14905123449640491583,4 --trace-process-track-uuid=3190708992871164437 --mojo-platform-channel-handle=4220 /prefetch:8",
+      "parent_process": "msedge.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:08:48",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "SystemSettingsBroker.exe",
+      "command_line": "C:\\Windows\\System32\\SystemSettingsBroker.exe -Embedding",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:08:56",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "dllhost.exe",
+      "command_line": "C:\\Windows\\system32\\DllHost.exe /Processid:{AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:09:19",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "dllhost.exe",
+      "command_line": "C:\\Windows\\system32\\DllHost.exe /Processid:{AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:09:45",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "SystemSettings.exe",
+      "command_line": "\"C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe\" -ServerName:microsoft.windows.immersivecontrolpanel",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    }
+  ]
+}

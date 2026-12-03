@@ -1,0 +1,165 @@
+{
+  "sample_id": "benign_admin-check",
+  "label": "benign",
+  "technique": null,
+  "test_number": null,
+  "expected_techniques": [],
+  "captured_utc": "2026-08-11T07:26:40.679404",
+  "event_count": 14,
+  "events": [
+    {
+      "timestamp": "2026-08-11T10:26:45",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "dllhost.exe",
+      "command_line": "C:\\Windows\\system32\\DllHost.exe /Processid:{AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}",
+      "parent_process": "svchost.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:26:46",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "cmd.exe",
+      "command_line": "\"C:\\Windows\\system32\\cmd.exe\" ",
+      "parent_process": "explorer.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:26:46",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "conhost.exe",
+      "command_line": "\\??\\C:\\Windows\\system32\\conhost.exe 0xffffffff -ForceV1",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:26:49",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "ipconfig.exe",
+      "command_line": "ipconfig",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:26:52",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "msedge.exe",
+      "command_line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --type=utility --utility-sub-type=unzip.mojom.Unzipper --lang=en-US --service-sandbox-type=service --video-capture-use-gpu-memory-buffer --ram-no-pressure-read-main-dll --metrics-shmem-handle=2508,i,16643254403674298801,15423919011294456680,524288 --field-trial-handle=2124,i,4997342475873526693,11456951668170579057,262144 --variations-seed-version --pseudonymization-salt-handle=2128,i,11991957537992895236,9836575564081620700,4 --trace-process-track-uuid=3190709003178624776 --mojo-platform-channel-handle=2332 /prefetch:8",
+      "parent_process": "msedge.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:26:54",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "msedge.exe",
+      "command_line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --type=gpu-process --disable-gpu-sandbox --use-gl=disabled --gpu-vendor-id=5140 --gpu-device-id=140 --gpu-sub-system-id=0 --gpu-revision=0 --gpu-driver-version=10.0.19041.5794 --gpu-preferences=SAAAAAAAAADoAAAEAAAAAAAAAAAAAGAAAQAAAAAAAAAAAAAAAAAAAEIAAAAAAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --skip-read-main-dll --metrics-shmem-handle=5196,i,2454708793933199152,4618897349298326180,262144 --field-trial-handle=2124,i,4997342475873526693,11456951668170579057,262144 --variations-seed-version --pseudonymization-salt-handle=2128,i,11991957537992895236,9836575564081620700,4 --trace-process-track-uuid=3190709004115666625 --mojo-platform-channel-handle=4932 /prefetch:8",
+      "parent_process": "msedge.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:26:54",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "Taskmgr.exe",
+      "command_line": "\"C:\\Windows\\system32\\taskmgr.exe\" /4",
+      "parent_process": "explorer.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:26:55",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "Taskmgr.exe",
+      "command_line": "\"C:\\Windows\\system32\\taskmgr.exe\" /4",
+      "parent_process": "explorer.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:27:07",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "whoami.exe",
+      "command_line": "whoami",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:27:24",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "msedge.exe",
+      "command_line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --type=utility --utility-sub-type=unzip.mojom.Unzipper --lang=en-US --service-sandbox-type=service --video-capture-use-gpu-memory-buffer --ram-no-pressure-read-main-dll --metrics-shmem-handle=4108,i,9015466274893245473,16904709262514069505,524288 --field-trial-handle=2124,i,4997342475873526693,11456951668170579057,262144 --variations-seed-version --pseudonymization-salt-handle=2128,i,11991957537992895236,9836575564081620700,4 --trace-process-track-uuid=3190709005052708474 --mojo-platform-channel-handle=4036 /prefetch:8",
+      "parent_process": "msedge.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:27:44",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "mmc.exe",
+      "command_line": "\"C:\\Windows\\system32\\mmc.exe\" \"C:\\Windows\\system32\\eventvwr.msc\" /s",
+      "parent_process": "explorer.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:27:45",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "mmc.exe",
+      "command_line": "\"C:\\Windows\\system32\\mmc.exe\" \"C:\\Windows\\system32\\eventvwr.msc\" /s",
+      "parent_process": "explorer.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:27:54",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "msedge.exe",
+      "command_line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --type=utility --utility-sub-type=on_device_model.mojom.OnDeviceModelService --lang=en-US --service-sandbox-type=on_device_model_execution --video-capture-use-gpu-memory-buffer --skip-read-main-dll --metrics-shmem-handle=4128,i,6607808837920690989,14366603563045070287,524288 --field-trial-handle=2124,i,4997342475873526693,11456951668170579057,262144 --variations-seed-version --pseudonymization-salt-handle=2128,i,11991957537992895236,9836575564081620700,4 --trace-process-track-uuid=3190709005989750323 --mojo-platform-channel-handle=5236 /prefetch:8",
+      "parent_process": "msedge.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:28:01",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "msedge.exe",
+      "command_line": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --type=utility --utility-sub-type=unzip.mojom.Unzipper --lang=en-US --service-sandbox-type=service --video-capture-use-gpu-memory-buffer --ram-no-pressure-read-main-dll --metrics-shmem-handle=3948,i,7599266171173099143,13416426301528636330,524288 --field-trial-handle=2124,i,4997342475873526693,11456951668170579057,262144 --variations-seed-version --pseudonymization-salt-handle=2128,i,11991957537992895236,9836575564081620700,4 --trace-process-track-uuid=3190709006926792172 --mojo-platform-channel-handle=5196 /prefetch:8",
+      "parent_process": "msedge.exe",
+      "source": "Sysmon",
+      "message": ""
+    }
+  ]
+}

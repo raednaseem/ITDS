@@ -1,0 +1,68 @@
+{
+  "sample_id": "T1057_test2",
+  "label": "attack",
+  "technique": "T1057",
+  "test_number": 2,
+  "expected_techniques": [
+    "T1057"
+  ],
+  "captured_utc": "2026-08-11T07:21:49.175797",
+  "event_count": 5,
+  "events": [
+    {
+      "timestamp": "2026-08-11T10:21:51",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "HOSTNAME.EXE",
+      "command_line": "\"C:\\Windows\\system32\\HOSTNAME.EXE\"",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:21:51",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "whoami.exe",
+      "command_line": "\"C:\\Windows\\system32\\whoami.exe\"",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:21:52",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "cmd.exe",
+      "command_line": "\"cmd.exe\" /c tasklist",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:21:52",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "conhost.exe",
+      "command_line": "\\??\\C:\\Windows\\system32\\conhost.exe 0xffffffff -ForceV1",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:21:52",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "tasklist.exe",
+      "command_line": "tasklist",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    }
+  ]
+}

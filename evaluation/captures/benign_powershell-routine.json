@@ -1,0 +1,33 @@
+{
+  "sample_id": "benign_powershell-routine",
+  "label": "benign",
+  "technique": null,
+  "test_number": null,
+  "expected_techniques": [],
+  "captured_utc": "2026-10-21T12:14:22.294423",
+  "event_count": 2,
+  "events": [
+    {
+      "timestamp": "2026-10-21T15:14:27",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "powershell.exe",
+      "command_line": "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" ",
+      "parent_process": "explorer.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-10-21T15:14:27",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "conhost.exe",
+      "command_line": "\\??\\C:\\Windows\\system32\\conhost.exe 0xffffffff -ForceV1",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    }
+  ]
+}

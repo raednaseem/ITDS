@@ -1,0 +1,79 @@
+{
+  "sample_id": "T1082_test1",
+  "label": "attack",
+  "technique": "T1082",
+  "test_number": 1,
+  "expected_techniques": [
+    "T1082"
+  ],
+  "captured_utc": "2026-08-11T07:22:16.510774",
+  "event_count": 6,
+  "events": [
+    {
+      "timestamp": "2026-08-11T10:22:25",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "HOSTNAME.EXE",
+      "command_line": "\"C:\\Windows\\system32\\HOSTNAME.EXE\"",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:22:25",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "whoami.exe",
+      "command_line": "\"C:\\Windows\\system32\\whoami.exe\"",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:22:26",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "cmd.exe",
+      "command_line": "\"cmd.exe\" /c systeminfo & reg query HKLM\\SYSTEM\\CurrentControlSet\\Services\\Disk\\Enum",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:22:26",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "conhost.exe",
+      "command_line": "\\??\\C:\\Windows\\system32\\conhost.exe 0xffffffff -ForceV1",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:22:26",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "systeminfo.exe",
+      "command_line": "systeminfo  ",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:22:31",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "reg.exe",
+      "command_line": "reg  query HKLM\\SYSTEM\\CurrentControlSet\\Services\\Disk\\Enum",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    }
+  ]
+}

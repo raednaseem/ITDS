@@ -1,0 +1,24 @@
+{
+  "sample_id": "T1070.001_test0",
+  "label": "attack",
+  "technique": "T1070.001",
+  "test_number": 0,
+  "expected_techniques": [
+    "T1070.001"
+  ],
+  "captured_utc": "2026-08-11T07:06:36.583248",
+  "event_count": 1,
+  "events": [
+    {
+      "timestamp": "2026-08-11T10:06:43",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "wevtutil.exe",
+      "command_line": "\"C:\\Windows\\system32\\wevtutil.exe\" cl \"Windows PowerShell\"",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    }
+  ]
+}

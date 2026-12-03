@@ -1,0 +1,79 @@
+{
+  "sample_id": "T1105_test7",
+  "label": "attack",
+  "technique": "T1105",
+  "test_number": 7,
+  "expected_techniques": [
+    "T1105"
+  ],
+  "captured_utc": "2026-08-11T07:11:56.449072",
+  "event_count": 6,
+  "events": [
+    {
+      "timestamp": "2026-08-11T10:12:27",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "HOSTNAME.EXE",
+      "command_line": "\"C:\\Windows\\system32\\HOSTNAME.EXE\"",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:12:27",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "whoami.exe",
+      "command_line": "\"C:\\Windows\\system32\\whoami.exe\"",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:12:30",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "cmd.exe",
+      "command_line": "\"cmd.exe\" /c cmd /c certutil -urlcache -split -f https://raw.githubusercontent.com/redcanaryco/atomic-red-team/master/LICENSE.txt Atomic-license.txt",
+      "parent_process": "powershell.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:12:30",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "conhost.exe",
+      "command_line": "\\??\\C:\\Windows\\system32\\conhost.exe 0xffffffff -ForceV1",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:12:30",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "cmd.exe",
+      "command_line": "cmd  /c certutil -urlcache -split -f https://raw.githubusercontent.com/redcanaryco/atomic-red-team/master/LICENSE.txt Atomic-license.txt",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    },
+    {
+      "timestamp": "2026-08-11T10:12:30",
+      "event_id": 4688,
+      "username": "Victim",
+      "computer": "DESKTOP-6SSLK6R",
+      "process": "certutil.exe",
+      "command_line": "certutil  -urlcache -split -f https://raw.githubusercontent.com/redcanaryco/atomic-red-team/master/LICENSE.txt Atomic-license.txt",
+      "parent_process": "cmd.exe",
+      "source": "Sysmon",
+      "message": ""
+    }
+  ]
+}
