@@ -142,7 +142,7 @@ def mode_demo(args) -> None:
         raw_logs=baseline,
     )
 
-   dashboard_app.run(port=args.port)
+    dashboard_app.run(port=args.port)
 
 
 # ── Entry point ───────────────────────────────────────────────
