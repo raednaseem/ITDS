@@ -48,6 +48,7 @@ insider_threat_detector/
 │   └── llm_enricher.py            ← Grounded LLM alert enrichment
 │
 ├── evaluation/
+│   ├── captures/                  ← THE DATASET: 27 labelled JSON capture files
 │   ├── capture_technique.py       ← Captures one technique or benign activity to JSON
 │   ├── run_evaluation.py          ← Precision / recall / F1, with ablation
 │   ├── compare_models.py          ← Compares four unsupervised models
@@ -59,6 +60,19 @@ insider_threat_detector/
         ├── index.html             ← Dashboard UI
         └── login.html             ← Login page
 ```
+
+## Datasets
+
+| Dataset | Used for | Source |
+|---|---|---|
+| Synthetic baseline | Training | Generated at run time by `collector/log_simulator.py`: five users over a 30-day window, weekends skipped (105 user-days). The seed and baseline date are fixed, so it is identical on every run. No file is stored. |
+| Live captures | Testing | `evaluation/captures/`: 27 JSON files. 13 Atomic Red Team techniques (`T*.json`) and 14 normal-activity captures (`benign_*.json`). |
+
+Each capture holds the Sysmon process-creation events (Event ID 1) recorded on the
+Windows 10 endpoint while one technique or one normal activity ran, with its label
+and expected ATT&CK techniques. The captures were recorded in the researcher's own
+controlled lab environment and contain only the lab account and host names; they
+contain no personal data.
 
 ## Quick start
 
@@ -73,7 +87,7 @@ pip install -r requirements.txt
 ### 2. Start the analysis server
 
 ```bash
-python main.py --mode demo
+python3 main.py --mode demo
 ```
 
 Open `http://127.0.0.1:5000` on the server, or `http://<server-ip>:5000` from another
@@ -99,8 +113,11 @@ Administrator rights are required because the Sysmon and Security event logs are
 access-restricted by design. Install Sysmon first for process command-line data:
 
 ```powershell
-sysmon64.exe -accepteula -i sysmonconfig.xml
+sysmon64.exe -accepteula -i <your-sysmon-config>.xml
 ```
+
+A Sysmon configuration file is not included in this repository. Any configuration
+that records process creation (Event ID 1) is sufficient.
 
 Some techniques also depend on the *Audit Other Object Access Events* subcategory,
 which is disabled by default on Windows 10. Where it is unavailable, detection falls
@@ -180,21 +197,57 @@ without an explanation.
 Detection is measured offline by replaying captured telemetry, so results can be
 reproduced without a running lab.
 
+### Recording captures (Windows endpoint, optional)
+
+Requires the Atomic Red Team PowerShell module (`Invoke-AtomicRedTeam`). The script
+records a start marker, waits while you run the technique or activity, then saves
+every Sysmon process-creation event in that window to one JSON file.
+
 ```powershell
-# On the Windows endpoint — one technique or benign activity per file
 python evaluation\capture_technique.py --technique T1003 --test 1
 python evaluation\capture_technique.py --benign --label browsing
 ```
 
+Benign captures are required: without them, precision is 1.0 by construction.
+
+### Reproducing the results
+
+The 27 captures used in the report are already in `evaluation/captures/`. Run all
+commands on the analysis server from the `insider_threat_detector` folder.
+
+| Step | Command | Report |
+|---|---|---|
+| 1. Detection and indicator ablation | `python3 evaluation/run_evaluation.py --ablation` | Tables 8 and 10 |
+| 2. Repetition across seeds | `python3 evaluation/run_evaluation.py --seed 1 --ablation` (repeat with `--seed 7`, `13`, `99`) | Table 11 |
+| 3. Reconnaissance threshold | see below | Table 12 |
+| 4. Model comparison | `python3 evaluation/compare_models.py --seed 42` (repeat with `1`, `7`, `13`, `99`) | Table 13 |
+| 5. LLM explanations | `export GROQ_API_KEY="your-key"` then `python3 evaluation/evaluate_llm.py` | Table 14 |
+
+**Step 3.** Change the threshold to 2, then 4, restoring the file after each run:
+
 ```bash
-# On the analysis server
-python3 evaluation/run_evaluation.py --ablation          # detection metrics + ablation
-python3 evaluation/run_evaluation.py --seed 7            # a different synthetic baseline
-python3 evaluation/compare_models.py --seed 42           # four unsupervised models compared
-python3 evaluation/evaluate_llm.py                       # LLM explanation quality (needs API key)
+cp processor/feature_extractor.py /tmp/fe.bak
+sed -i 's/THRESHOLD = 3/THRESHOLD = 2/' processor/feature_extractor.py
+python3 evaluation/run_evaluation.py
+cp /tmp/fe.bak processor/feature_extractor.py
+sed -i 's/THRESHOLD = 3/THRESHOLD = 4/' processor/feature_extractor.py
+python3 evaluation/run_evaluation.py
+cp /tmp/fe.bak processor/feature_extractor.py
 ```
 
-Benign captures are required: without them, precision is 1.0 by construction.
+**Expected results (seed 42, step 1):**
+
+| | Precision | Recall | F1 | TP | FN | FP | TN |
+|---|---|---|---|---|---|---|---|
+| Indicators on (the system) | 0.889 | 0.615 | 0.727 | 8 | 5 | 1 | 13 |
+| Indicators off (anomaly score alone) | 0.500 | 0.923 | 0.649 | 12 | 1 | 12 | 2 |
+
+Threshold 2 gives precision 0.812 and recall 1.000; threshold 4 gives precision
+0.875 and recall 0.538.
+
+Steps 1–4 are deterministic and reproduce the report exactly. Step 5 calls a hosted
+LLM, so the wording of the explanations varies between runs; the measures
+(unsupported attributions and actionability) are what is reproduced.
 
 ## Output files (`data/`)
 
@@ -206,10 +259,15 @@ Benign captures are required: without them, precision is 1.0 by construction.
 
 ## Technologies
 
-- Python 3.9+
+All code in this repository is the author's own. The following third-party
+components are used through their public interfaces:
+
+- Python 3.9+ (tested with Python 3.14 on Ubuntu 26.04 LTS)
 - scikit-learn — Isolation Forest and comparison models
 - pandas / numpy — data processing and feature engineering
 - Flask — ingest endpoint, API and dashboard
-- Chart.js — dashboard charts
+- Chart.js 4.4.0 and Google Fonts — dashboard charts and fonts (loaded from public CDNs)
 - pywin32 — Windows event log access (endpoint agent only)
-- Groq API — LLM enrichment (optional)
+- Groq API (`openai/gpt-oss-120b`) — LLM enrichment (optional)
+- Sysmon and Atomic Red Team — endpoint telemetry and attack emulation in the lab
+- MITRE ATT&CK — technique catalogue
